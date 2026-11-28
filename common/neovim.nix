@@ -1,4 +1,9 @@
-{ pkgs, config, ... }:
+{
+  pkgs,
+  config,
+  lib,
+  ...
+}:
 {
   programs = {
     neovim = {
@@ -51,6 +56,7 @@
             };
             markdown = {
               enable = true;
+              format.type = [ "rumdl" ];
               lsp.enable = true;
               treesitter.enable = config.programs.nvf.settings.vim.languages.enableTreesitter;
             };
@@ -88,10 +94,18 @@
             enable = true;
           };
           searchCase = "smart";
-          autocomplete.blink-cmp = {
+          autocomplete.nvim-cmp = {
             enable = true;
-            friendly-snippets.enable = true;
+            # NVF's LSP and snippet sources replace the default source set.
+            sources = {
+              buffer = "[Buffer]";
+              path = "[Path]";
+            };
+            setupOpts.snippet.expand = lib.generators.mkLuaInline ''
+              function(args) luasnip.lsp_expand(args.body) end
+            '';
           };
+          snippets.luasnip.enable = true;
           fzf-lua = {
             enable = true;
             profile = "fzf-native";
