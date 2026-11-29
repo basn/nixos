@@ -28,8 +28,6 @@ Explicit remote work can use `@hermes` or requested delegation to `hermes` via
 the native API at `https://api.hermes.basn.se/v1`; see
 [Hermes API setup and authority](machines/hermes/README.md#opencode-api).
 The shared config alone does not provision credentials on laptop or other clients.
-It also loads the native V2 `@dietrichgebert/ponytail` plugin in its default
-`full` mode, with `/ponytail` commands for switching levels.
 Local agents use OpenCode's built-in permission defaults, without custom global
 or local-agent permission rules. The base policy allows tools, including shell
 commands, and asks before reading `.env` and `.env.*` files (except

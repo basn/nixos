@@ -1,6 +1,5 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["@dietrichgebert/ponytail"],
   "formatter": true,
   "model": "openai/gpt-6.1-terra",
   "default_agent": "astra-orchestrator",
