@@ -25,19 +25,55 @@ destination. The following preparation/checklist sections describe the plan.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
 
-## Repository update — TypeType 1.19.1
+## Repository update — TypeType 1.21.0
 
-Bandit's four application images move together from 1.18.0 to
+Bandit's web, Kotlin server, token, and downloader images move together from
+1.19.1 to [1.21.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.21.0).
+All four tag digests and Linux/amd64 manifests and configs were verified against
+GHCR on 2026-11-30. Upstream now defaults new installs to Go but keeps the server
+on existing installs. Bandit stays on Kotlin; the phone-as-TV-remote feature
+requires Go and is not part of this update. Optional Twitch/Live remains disabled,
+and the separately managed PostgreSQL, Dragonfly, and Garage pins are unchanged.
+
+This only updates the TypeType application image pins. The existing routes,
+disabled remote login, downloader `S3_ACCESS_KEY`/`S3_SECRET_KEY` aliases, and
+storage guards are unchanged. The base Compose file, example environment, and
+initializer are identical in upstream 1.19.1, 1.20.0, and 1.21.0. The Go Compose
+override introduced in 1.20.0 does not apply here.
+
+The upstream web image now ships routes for optional Live and a narrow
+`/api/bilibili/x/` proxy used by BiliBili channel lookup and search. Bandit's
+mounted Nginx template replaces that bundled template, so those rules are not
+picked up by the image upgrade. Live is intentionally disabled; if BiliBili
+channel lookup or search is needed, verify it through the authenticated public
+endpoint and handle any missing proxy routes separately.
+
+The updated Kotlin server runs additional database migrations at startup,
+including device login, YouTube OAuth, and BiliBili session refresh. Before an
+authorized rollout, follow the backup, queue-drain, and verification gates
+below. Verify that all four version endpoints report 1.21.0. The pin update
+does not deploy anything or establish runtime compatibility.
+
+### Historical repository update — TypeType 1.19.1
+
+Bandit's four application images moved together from 1.18.0 to
 [1.19.1](https://github.com/TypeType-Video/TypeType/releases/tag/v1.19.1).
 All four tag digests and Linux/amd64 manifests and configs were verified against
-GHCR on 2026-11-23. PostgreSQL, Dragonfly and Garage pins are unchanged, and
-optional Twitch/Live is not enabled. Video.js is now the default for users who
-haven't selected a player; explicit classic-player selections are preserved.
+GHCR on 2026-11-23. PostgreSQL, Dragonfly and Garage pins were unchanged, and
+optional Twitch/Live was not enabled. Video.js became the default for users who
+hadn't selected a player; explicit classic-player selections were preserved.
 
-The tagged Compose files, example environments and nginx templates introduce no
-new requirements for the existing auth, `/api/`, `/sabr/`, `/streams/`, `/proxy`
-or version routes. Remote login remains disabled; the downloader still requires
-the existing `S3_ACCESS_KEY`/`S3_SECRET_KEY` aliases. Storage guards are unchanged.
+The tagged Compose files, example environments and nginx templates introduced
+no new requirements for the existing auth, `/api/`, `/sabr/`, `/streams/`,
+`/proxy` or version routes.
+
+The 1.19.1 server added columns for Focus, collection metadata, and user settings,
+and changed the `player_engine` column default to `videojs`. Upgrades from before
+1.18.0 also added Focus/Twitch tables. Downloader migrations were unchanged in
+1.19.1.
+
+### TypeType rollout gates
+
 The `/api/server/events` stream and `/api/admin/server/notice` routes introduced
 in 1.18.0 use the existing API relay. Server events send 15-second heartbeats and
 request unbuffered responses; the container and Bandit relays disable buffering,
@@ -46,9 +82,6 @@ authenticated event delivery and restart recovery through the full public path;
 buffering/header propagation may need a separately scoped ingress adjustment.
 Do not bypass Authentik to test it.
 
-Server startup adds columns for Focus, collection metadata and user settings,
-and changes the `player_engine` column default to `videojs`. Upgrades from
-before 1.18.0 also add Focus/Twitch tables. Downloader migrations are unchanged.
 Before coordinated deployment, obtain fresh recoverable backups of **both
 `typetype` and `typetype_downloader`**, roles/globals and consistent Garage
 metadata/objects, and test restoration. Drain Dragonfly's nonpersistent queues
