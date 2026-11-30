@@ -468,11 +468,12 @@ to skopeo. Git and these public registry reads do not require a GitHub token.
 `gh` is installed, but authenticated GitHub operations need separately scoped
 credentials; no general GitHub token is forwarded into this sandbox.
 
-`../../modules/hermes-audit.nix` supplies a dedicated account on the targets.
-There is no arbitrary shell, upload/SFTP, forwarding, PTY, Docker-group, or
-trusted-Nix-user access. Its only sudo command is a generated, argument-free
-health helper that reports selected systemd properties and container names,
-images, and status. It does not return service definitions, logs, or environment
+[`modules/hermes-audit.nix`](../../modules/hermes-audit.nix) supplies a dedicated
+account on `hermes`, `services`, and `nixos-sov`. There is no arbitrary shell,
+upload/SFTP, forwarding, PTY, Docker-group, or trusted-Nix-user access.
+Its [sudo-rs rule](#restricted-audit-sudo) allows only the generated, argument-free
+health helper. The helper reports selected systemd properties and container
+names, images, and status, not service definitions, logs, or environment
 variables. Container unit names come from each target's OCI configuration.
 
 Both validator modes accept only a hexadecimal commit matching a newly fetched
@@ -597,3 +598,14 @@ python3 tests/hermes-audit.py /nix/store/<built-dispatcher>/bin/hermes-audit-dis
 
 Resolve the dispatcher path from the evaluated audit user's authorized key or
 the built SSH configuration; do not substitute an arbitrary user command.
+
+### Restricted audit sudo
+
+After authorized activation, verify that `ssh -F /etc/ssh/audit_config
+<audit-target> health` succeeds from the Hermes terminal sandbox for
+`audit-hermes`, `audit-services`, and `audit-nixos-sov`. On each target, as
+root, use `sudo -l -U hermes-audit` to verify that the only entry is the exact
+store path of `hermes-runtime-health`, marked `NOPASSWD` and followed by `""`
+(no arguments). Use `sudo -l -U hermes-audit -- <helper-path> extra` and
+`sudo -l -U hermes-audit -- /run/current-system/sw/bin/id` to confirm both
+are denied by sudo-rs without executing either command.

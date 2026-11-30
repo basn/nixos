@@ -63,6 +63,20 @@ of OpenCode's working directory; keep that checkout available at this path.
 `flake.nix` is the authoritative inventory of NixOS hosts and installation
 media; read it to identify affected outputs and imports.
 
+### Sudo policy
+
+Installed hosts use sudo-rs through [`common/common.nix`](common/common.nix).
+The `sudo` command keeps its usual name and `wheel` remains passwordless.
+The upstream NixOS module also defaults the `su` wrapper to the sudo-rs
+package. The installer ISOs do not import this policy. The restricted Hermes
+audit account keeps [its single command allowance](machines/hermes/README.md#restricted-audit-sudo)
+only on the audit targets.
+
+After an authorized activation, check `sudo --version` reports sudo-rs. From
+a `wheel` account, check `sudo -n id -u` prints `0` without prompting.
+
+### Build and validation
+
 GitHub Actions is the default build path. Every push to `main` starts
 [build-cache host selection](docs/github-build-cache.md), which compares system
 derivations and builds only changed hosts. Documentation-only pushes can

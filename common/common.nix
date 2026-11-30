@@ -38,7 +38,9 @@
     defaultUserShell = pkgs.fish;
   };
   security = {
-    sudo = {
+    sudo.enable = false;
+    sudo-rs = {
+      enable = true;
       wheelNeedsPassword = false;
     };
   };

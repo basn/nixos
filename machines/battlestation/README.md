@@ -15,6 +15,8 @@ enabled. Remove the workaround once upstream Rust module BTF generation works.
 `audio.nix` contains PipeWire and device rules, `desktop.nix` contains the
 Wayland desktop and greeter setup, `cachyos-proton.nix` provides the local
 Proton helper, and `opencode.nix` defines the OpenCode integration.
+Battlestation uses the [shared sudo-rs policy](../../README.md#sudo-policy),
+which keeps passwordless sudo for `wheel`.
 The OpenCode server configuration, CLI preferences, custom theme, and certificate are managed
 through the shared `hjem/tooling.nix` module, while this host alone provides the
 OpenCode package, helper commands, and SOPS-backed MCP environment.

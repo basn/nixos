@@ -109,12 +109,12 @@ in
         ForceCommand ${dispatch}/bin/hermes-audit-dispatch
       Match all
     '';
-    security.sudo.extraRules = [
+    security.sudo-rs.extraRules = [
       {
         users = [ "hermes-audit" ];
         commands = [
           {
-            command = "${health}/bin/hermes-runtime-health";
+            command = ''${health}/bin/hermes-runtime-health ""'';
             options = [ "NOPASSWD" ];
           }
         ];
