@@ -90,7 +90,7 @@ in
   vpnNamespaces.wg = {
     enable = true;
     wireguardConfigFile = config.sops.secrets."wg".path;
-    accessibleFrom = [ "192.168.0.0/24" ];
+    allowedIngress = [ "192.168.0.0/24" ];
   };
   systemd.services.qbittorrent = {
     after = [ "nscd.service" ];
