@@ -126,18 +126,18 @@ build, host activation, or proof that the running service loaded this patch.
 
 ## Firecrawl image snapshot
 
-The registry snapshot checked on 2026-11-27 pins the Firecrawl API at `2.11.872`
-(build `cb8e1c09106eaa600dafad67806fbde5e0a708a8`), Playwright at
-`sha-8b950c45c8ca`, and Redis at `8.12.0-alpine` (up from 8.10.2). The
-multi-architecture digests in `configuration.nix` were verified against GHCR
-for the API and Playwright and Docker Hub for Redis. The API image version is
-published [from `main`](https://github.com/firecrawl/firecrawl/blob/cb8e1c09106eaa600dafad67806fbde5e0a708a8/.github/workflows/deploy-image.yml)
+The GHCR snapshot checked on 2026-12-02 pins the Firecrawl API at `2.11.890`
+(build `30af12cd58ee342c68e839c7ed21b1a1e9e9600e`) and retains Playwright at
+`sha-8b950c45c8ca`. Both pinned digests cover `linux/amd64` and `linux/arm64`.
+The API image version is published
+[from `main`](https://github.com/firecrawl/firecrawl/blob/30af12cd58ee342c68e839c7ed21b1a1e9e9600e/.github/workflows/deploy-image.yml)
 independently of the [v2.11.0 GitHub release](https://github.com/firecrawl/firecrawl/releases/tag/v2.11.0).
 
-NuQ PostgreSQL `sha-a7a63b4bfabf` (PostgreSQL 17.11) and RabbitMQ `3-management`
-retain their existing pins. The PostgreSQL queue backend, storage, secrets,
-networking, resource limits, and Hermes client configuration are unchanged.
-The updated [API harness](https://github.com/firecrawl/firecrawl/blob/cb8e1c09106eaa600dafad67806fbde5e0a708a8/apps/api/src/harness.ts)
+Redis `8.12.0-alpine`, NuQ PostgreSQL `sha-a7a63b4bfabf` (PostgreSQL 17.11),
+and RabbitMQ `3-management` retain their existing pins. The PostgreSQL queue
+backend, storage, secrets, networking, resource limits, and Hermes client
+configuration are unchanged.
+The [API harness](https://github.com/firecrawl/firecrawl/blob/30af12cd58ee342c68e839c7ed21b1a1e9e9600e/apps/api/src/harness.ts)
 starts a dedicated extract worker only if its role is installed. Hermes's
 `web_extract` calls Firecrawl's scrape endpoint, not its extract endpoint.
 

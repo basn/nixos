@@ -657,7 +657,7 @@ in
           };
         };
         firecrawl-api = {
-          image = "ghcr.io/firecrawl/firecrawl:2.11.872@sha256:3efd1edfb6309fac0251cd9c5a13fbe7719dd0d7d5c4b456568009b0534ff6d8";
+          image = "ghcr.io/firecrawl/firecrawl:2.11.890@sha256:e5fb1f12d40f133c1fa284fe38eff31f055e116773ad2dee1a6c042fa2793ca1";
           dependsOn = [
             "firecrawl-redis"
             "firecrawl-rabbitmq"
