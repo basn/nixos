@@ -31,25 +31,25 @@ Identify disks by serial and partitions by PARTUUID, not Linux NVMe numbering:
 | `/boot2` | `25104E7DD5A5` | `862A-E003` | `c4157bd6-6715-468a-8f4c-7534963aebcf` | `Boot0005` |
 | `/boot3` | `25104E7DD1F9` | `862C-1B04` | `0e0d3c69-0cd7-431e-8856-ceb97d88379d` | `Boot0006` |
 
-Preflight on 2026-12-03 found 64-bit UEFI, Secure Boot disabled, and removable
-GRUB at `\EFI\BOOT\BOOTX64.EFI` on all three disks. All three FAT partitions
-had the Linux-filesystem GPT type, which `bootctl` rejects. A separately
-authorized change must correct **only the partition 1 type** to EFI System
-(`c12a7328-f81f-11d2-ba4b-00a0c93ec93b`); do not change boundaries, partition
-GUIDs, filesystem UUIDs, or any partition 2. First change `/boot1` and `/boot2`;
-do not change `/boot3` until the first systemd-boot boot has been verified.
+The host uses 64-bit UEFI with Secure Boot disabled. On 2026-12-03, the
+bootloader cutover and NixOS 26.11 upgrade booted successfully from `/boot1`
+(`Boot0004`). The migration changed only partition 1's GPT type from Linux
+filesystem to EFI System (`c12a7328-f81f-11d2-ba4b-00a0c93ec93b`);
+boundaries, partition GUIDs, FAT UUIDs, and ZFS members were kept intact.
+`/boot3` was left as removable GRUB until that first boot was verified.
 
 [`boot.nix`](boot.nix) installs systemd-boot on `/boot1` without changing EFI
-variables. The loader installer refuses to start unless every managed mount
-is the exact expected distinct, read-write, root-only VFAT ESP. A missing or
+boot order. It mirrors to `/boot2` and `/boot3` and refuses to start unless
+every managed mount is the exact expected distinct, read-write, root-only
+VFAT ESP. A missing or
 wrong managed ESP blocks the complete update, including on `/boot1`; restore
 the mount when safe rather than bypassing the guard. The mirror copies only
 the x64 loader binaries, loader configuration, NixOS generation entries and
 payloads, not the loader random seed, GRUB files, or other firmware content.
-The first rollout stage mirrors only `/boot2` and leaves `/boot3` unchanged.
-This stage uses NixOS 26.11's content-hashed boot entries, without boot
-counting. The planned reboot combines the 26.11 upgrade and loader cutover;
-it keeps `system.stateVersion` at `24.05` and does not upgrade the ZFS pool.
+All three firmware entries now use systemd-boot at `\EFI\BOOT\BOOTX64.EFI`;
+old GRUB directories left on disk are not independently bootable. The
+mirrors use NixOS 26.11's content-hashed entries without boot counting.
+`system.stateVersion` remains `24.05`; no ZFS pool feature upgrade is needed.
 
 Each filesystem had 290,131,968 bytes (about 277 MiB) free with GRUB files
 still present. The largest observed kernel/initrd pair occupied about 56 MiB;
@@ -58,31 +58,31 @@ overhead. This supports a three-generation limit, not a capacity guarantee.
 Check the actual candidate payloads and available space, including room for
 temporarily retaining the prior mirror payload while copying a new one.
 
-1. Keep KVM access ready and verify full, off-host FAT images and both GPT
-   copies for all three disks. Pin both the active system and actually booted
-   system; they may differ. The older booted kernel/initrd were not in the
-   GRUB recovery menu at preflight, so preserve those artifacts separately.
-   Snapshot only `storage/root`, `storage/nix`, and `storage/var` before
-   cutover; do not recursively snapshot the replicated data trees.
-2. Verify the approved upgrade from the live release, and check the
-   persistent automatic-upgrade timer and service before staging or rebooting.
-   A main-branch push is not a deployment gate; the timer follows main
-   independently and can rewrite boot media. Install only the exact trusted
-   built closure, with boot-only activation on the first pass.
-3. Before reboot, compare both installed fallback binaries, verify the default
-   entry resolves to the intended closure and check its kernel/initrd. Verify
-   EFI boot variables and the `/boot3` GRUB recovery disk are unchanged. If
-   the first systemd-boot boot fails, use KVM to select the UEFI entry for
-   Crucial serial **`25104E7DD1F9`** (`Boot0006` at preflight) and boot the
-   pinned GRUB generation. Do not select by ambiguous model or `/dev/nvme*`
-   ordering. Before normal upgrades resume, restore the intended GRUB profile
-   and, if necessary, the saved boot contents or GPT metadata.
-4. After the first reboot, verify the actual loader, selected ESP, exact
-   booted/current generation, SSH, the `storage` pool, ZFS mounts, Samba,
-   rsync access, and replication. Only then change `/boot3` to ESP and enable
-   the third mirror in a separate stage. Matching mirror contents do not prove
-   that the firmware can boot each disk independently; KVM selector tests are
-   separate, without pulling disks or simulating a live RAIDZ failure.
+1. Keep KVM access and independent UEFI rescue media that can import ZFS
+   available. Full pre-change FAT images, both GPT copies for each disk,
+   the original GRUB media, and signed caches of the prior closures are
+   retained in private off-host recovery storage. Keep the two 26.05 GC
+   roots and the `pre-vault-2611-systemd-boot-20261203` snapshots of
+   `storage/root`, `storage/nix`, and `storage/var`. Do not roll back or
+   recursively snapshot the replicated data trees for a loader problem.
+2. KVM can select a mirror by its firmware entry and disk serial from the
+   table. Do not select by ambiguous model or Linux device numbering.
+   Matching on-disk contents do not prove an independent firmware boot:
+   only `/boot1` was boot-tested during the rollout. Do not pull a disk or
+   simulate a live RAIDZ failure to test the selector.
+3. If all mirrors fail, use the independent rescue media and verified
+   off-host backup to recover a chosen boot partition, including the GRUB
+   fallback binary, config and matching kernel/initrd if reverting. Verify
+   the target serial, boundaries and IDs first; do not reformat or restore
+   an entire disk over ZFS. Restore a matching pinned closure and intended
+   profile before automatic upgrades can overwrite recovery media.
+4. Before future boot staging, check the persistent auto-upgrade timer and
+   service, the exact candidate closure, available FAT space and all three
+   mounts. After staging, verify fallback binaries, the exact default and
+   its payloads on all ESPs. Boot-only staging updates the next boot and
+   system profile without restarting the running storage services. After
+   an authorized reboot, verify the actual loader and ESP, generation, ZFS
+   pool and mounts, Samba, rsync and replication.
 
 Offline guard and scoped-copy checks: `bash machines/vault/boot-install-test.sh`.
 

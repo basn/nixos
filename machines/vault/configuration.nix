@@ -68,14 +68,6 @@
       device = "storage/berget";
       fsType = "zfs";
     };
-    "/boot3" = {
-      device = "/dev/disk/by-label/boot3";
-      fsType = "vfat";
-      options = [
-        "fmask=0022"
-        "dmask=0022"
-      ];
-    };
   };
   # Persistent swap on a ZFS zvol; provisioned as storage/swap.
   swapDevices = [ { device = "/dev/zvol/storage/swap"; } ];

@@ -1,6 +1,5 @@
 { lib, pkgs, ... }:
 let
-  # Stage one: leave /boot3 mounted exactly as before, with its GRUB fallback intact.
   esps = [
     {
       path = "/boot1";
@@ -11,6 +10,11 @@ let
       path = "/boot2";
       partuuid = "c4157bd6-6715-468a-8f4c-7534963aebcf";
       fat = "862A-E003";
+    }
+    {
+      path = "/boot3";
+      partuuid = "0e0d3c69-0cd7-431e-8856-ceb97d88379d";
+      fat = "862C-1B04";
     }
   ];
   primary = (lib.head esps).path;
