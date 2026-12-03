@@ -1,25 +1,30 @@
 # Muxarr
 
-Muxarr 0.9.14 is configured on `bandit` as a rootful Podman container. The image is
-pinned by release tag and multi-architecture manifest digest in
-`machines/bandit/services/muxarr.nix`; the digest was verified against GHCR on
-2026-11-15 and identifies upstream commit
-`f496e832539b4dd27a2fe200127fd17749dd1485`.
-GitHub confirmed 0.9.14 as a stable release on that date. GHCR's
-reported digest matched a locally calculated SHA-256 of the version-tagged OCI
-index, which includes linux/amd64 and linux/arm64; the amd64 image's revision
-label matches the release commit.
+Muxarr 0.9.20 is configured on `bandit` as a rootful Podman container. The image
+in [`machines/bandit/services/muxarr.nix`](../machines/bandit/services/muxarr.nix) is
+`ghcr.io/kirovair/muxarr:0.9.20@sha256:e964b6e0f66369b98f58fbc16649fb70e31f2c6f2867cb61575c58fcf4ed1040`.
+On 2026-12-03, GitHub listed 0.9.20 as a stable release and GHCR's reported
+digest matched a locally calculated SHA-256 of the tagged OCI index. The index
+includes linux/amd64 and linux/arm64; the amd64 image's revision label matches
+the release commit `d3038b56829f136620f0e300c37b4764823b98f1`.
 
-## Upgrading to 0.9.14
+## Upgrading from 0.9.14 to 0.9.20
 
-The [0.9.14 release notes](https://github.com/KirovAir/muxarr/releases/tag/v0.9.14)
-fix replacement of damaged/truncated sources, Matroska accessibility flags,
-false hearing-impaired track-name detection, and paused-queue persistence.
-Before explicitly authorized deployment, take a consistent recoverable backup
-of `/var/lib/muxarr` and media, test restoration, then use backed-up test files
-to check track handling, damaged-source rejection and paused queues. The
-existing mount/identity/authentication safeguards are unchanged. This repository
-pin is not live remediation or runtime verification; no backups or jobs were run.
+This upgrade applies [SQLite migrations](https://github.com/KirovAir/muxarr/compare/v0.9.14...v0.9.20)
+at startup for ignored media, subtitle sidecar tracking, and original-language
+profile filters. Before an authorized deployment, finish active jobs and stop
+Muxarr so it cannot write during the backup. Back up all of `/var/lib/muxarr`
+(including SQLite state and settings) and the media and subtitle sidecars that
+will be processed, then test restoration. Rolling back the image alone does not
+revert the database schema.
+
+After deployment, verify migrations completed and existing profiles and queue
+state are intact. Preview and remux backed-up samples on both storage backends.
+Check that expected audio and subtitle tracks survive, that original-language
+filters select the intended profile, and that `.srt`/`.ass` sidecars are left
+alone by default or merged/extracted as configured. Do this before resuming
+automatic jobs. Mount, identity, and authentication safeguards are unchanged;
+this repository update does not verify live behavior.
 
 ## Earlier upgrade — 0.9.13
 

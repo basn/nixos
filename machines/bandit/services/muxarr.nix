@@ -5,7 +5,7 @@
 }:
 let
   dataDir = "/var/lib/muxarr";
-  muxarrImage = "ghcr.io/kirovair/muxarr:0.9.14@sha256:393248951e0fcc2f7d2354b396c1a8d305aab32d4dbff2c194d6f29f970e08f3";
+  muxarrImage = "ghcr.io/kirovair/muxarr:0.9.20@sha256:e964b6e0f66369b98f58fbc16649fb70e31f2c6f2867cb61575c58fcf4ed1040";
   plexUid = toString config.users.users.plex.uid;
   plexGid = toString config.users.groups.plex.gid;
 in
