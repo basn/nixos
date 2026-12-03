@@ -30,7 +30,6 @@ in
   ];
   services.nginx = {
     enable = true;
-    recommendedTlsSettings = true;
     recommendedProxySettings = true;
     virtualHosts."skynet.basn.se" = {
       default = true;

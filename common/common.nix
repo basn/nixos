@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   self,
@@ -44,6 +45,7 @@
       wheelNeedsPassword = false;
     };
   };
+  services.nginx.recommendedTlsSettings = lib.mkIf config.services.nginx.enable true;
   environment = {
     systemPackages = with pkgs; [
       neovim
