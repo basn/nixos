@@ -30,22 +30,26 @@
       devNodes = "/dev/disk/by-path";
       forceImportRoot = false;
     };
-    loader.grub = {
-      enable = true;
-      zfsSupport = true;
-      efiSupport = true;
-      efiInstallAsRemovable = true;
-      mirroredBoots = [
-        {
-          devices = [ "nodev" ];
-          path = "/boot";
-        }
-      ];
+    loader = {
+      grub.enable = false;
+      efi = {
+        canTouchEfiVariables = false;
+        efiSysMountPoint = "/boot";
+      };
+      systemd-boot = {
+        enable = true;
+        configurationLimit = 3;
+      };
     };
     kernel = {
       sysctl."net.ipv4.ip_forward" = 1;
     };
   };
+  # Override only the generated FAT masks: keep the loader random seed root-only.
+  fileSystems."/boot".options = lib.mkForce [
+    "fmask=0077"
+    "dmask=0077"
+  ];
   networking = {
     interfaces = {
       eth0.ipv4.addresses = [
