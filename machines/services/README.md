@@ -90,6 +90,56 @@ The accepted rolling license policy remains documented in the
 [2.10.4 release notes](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.10.4):
 each release converts to Apache 2.0 three years after publication.
 
+## UEFI boot migration
+
+The host configuration uses systemd-boot on the existing 512 MiB FAT ESP at
+`/boot` (UUID `E86D-4688`). The GPT partition already has the EFI System type;
+do not repartition or reformat it. EFI boot order is left alone: the VM boots
+from the UEFI disk's fallback path, `EFI/BOOT/BOOTX64.EFI`. The configuration
+restricts the FAT mount to root (`umask=0077`) and limits systemd-boot to five
+generations in the main system profile; check actual payload sizes and free
+space before staging. The first install can replace the GRUB fallback binary,
+so retaining `/boot/grub` on the ESP is not a recovery plan.
+
+Before any push that could auto-activate this change or any disk, profile, or
+ESP change on the guest:
+
+1. Recheck the live NixOS release against the exact candidate. Stop on a
+   release mismatch; a bootloader migration does not authorize an OS upgrade.
+   Verify that neither the auto-upgrade timer nor its service can race the
+   change. Do not change their state as part of this migration.
+2. Verify hypervisor console access and independent, bootable ZFS-capable
+   rescue media or an equivalent rescue VM with access to the disk. Save and
+   verify the complete boot tree and GPT metadata off the guest. Verify a
+   libvirt-managed point-in-time backup of only this VM's two disks; it does
+   not include live EFI variables, vTPM state, or RAM.
+3. Check `tank` health and headroom. Take one named snapshot operation for
+   `tank/root` (`/`, `/nix`, and ordinary `/var`), `tank/docker` (including
+   Authentik PostgreSQL), `tank/dayzweb`, `tank/vaultwarden`, and `tank/vikunja`.
+   Verify the exact snapshot names and their shared creation transaction
+   group. Do not recursively snapshot the pool or unrelated backup replicas.
+   This is a crash-consistent restore point, not a database backup or
+   authorization to roll back application state. Prefer booting the prior
+   generation; if data recovery is needed, use verified application backups
+   or inspect a clone. Verify PostgreSQL backup/restore separately if recovery
+   depends on it. ZFS snapshots do not cover the ESP or GPT.
+4. After the snapshot, verify durable GC roots for the prior running and booted
+   closures if they differ; `/run/booted-system` alone does not survive a reboot.
+   Record which prior closure is actually selectable from the backed-up GRUB
+   menu. Build only the exact authorized `services`
+   revision, copy its trusted closure and stage it with boot-only activation,
+   using `NIXOS_INSTALL_BOOTLOADER=1` for the first installation. Before
+   rebooting, verify the fallback binary is systemd-boot, the default entry
+   targets the intended store closure, and the referenced kernel and initrd are
+   present and intact on the ESP. If needed, use independent rescue to restore
+   the GRUB boot tree and select the prior closure; restore GPT metadata only
+   if it is damaged and a separate recovery decision authorizes it.
+5. After reboot, verify the boot ID changed, `bootctl status` identifies the
+   current loader as systemd-boot, and the booted, running, and profile
+   closures match. Recheck ESP identity and permissions, ZFS health and
+   mounts, systemd failures, Authentik readiness and PostgreSQL connectivity,
+   Vaultwarden, Vikunja, DayZWeb, and the other ingress/monitoring baselines.
+
 ## Container upgrade backups
 
 `tank/docker`, including the persisted Authentik and network optimizer state,

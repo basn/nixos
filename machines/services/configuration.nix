@@ -5,6 +5,7 @@
     device = "tank/dayzweb";
     fsType = "zfs";
   };
+  fileSystems."/boot".options = [ "umask=0077" ];
 
   swapDevices = [
     {
@@ -43,17 +44,11 @@
       forceImportRoot = false;
     };
     loader = {
-      grub = {
+      # Keep the VM's existing UEFI disk boot order and use the removable path.
+      efi.canTouchEfiVariables = false;
+      systemd-boot = {
         enable = true;
-        zfsSupport = true;
-        efiSupport = true;
-        efiInstallAsRemovable = true;
-        mirroredBoots = [
-          {
-            devices = [ "nodev" ];
-            path = "/boot";
-          }
-        ];
+        configurationLimit = 5;
       };
     };
   };
