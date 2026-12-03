@@ -12,6 +12,7 @@
     ./services/znapzend.nix
     ./services/backupuser.nix
     ./services/network-link-recovery.nix
+    ./boot.nix
     ../../modules/nut-client.nix
     ./sops.nix
   ];
@@ -35,28 +36,6 @@
       package = pkgs.zfs_2_4;
       devNodes = "/dev/disk/by-id";
       forceImportRoot = false;
-    };
-    loader = {
-      grub = {
-        enable = true;
-        zfsSupport = true;
-        efiSupport = true;
-        efiInstallAsRemovable = true;
-        mirroredBoots = [
-          {
-            devices = [ "nodev" ];
-            path = "/boot1";
-          }
-          {
-            devices = [ "nodev" ];
-            path = "/boot2";
-          }
-          {
-            devices = [ "nodev" ];
-            path = "/boot3";
-          }
-        ];
-      };
     };
   };
   fileSystems = {
@@ -88,22 +67,6 @@
     "/berget" = {
       device = "storage/berget";
       fsType = "zfs";
-    };
-    "/boot1" = {
-      device = "/dev/disk/by-label/boot1";
-      fsType = "vfat";
-      options = [
-        "fmask=0022"
-        "dmask=0022"
-      ];
-    };
-    "/boot2" = {
-      device = "/dev/disk/by-label/boot2";
-      fsType = "vfat";
-      options = [
-        "fmask=0022"
-        "dmask=0022"
-      ];
     };
     "/boot3" = {
       device = "/dev/disk/by-label/boot3";
