@@ -10,6 +10,9 @@ Unpackerr, Immich, PinePods, Attic, rclone, and Nginx.
 
 - Media and automation: Plex, Jellyfin, Sonarr, Radarr, Prowlarr, Muxarr,
   Unpackerr, and qBittorrent in a WireGuard-constrained network namespace.
+  Unpackerr uses the upstream NixOS module with a host-specific systemd
+  sandbox and SOPS environment file configured in
+  [`services/unpackerr.nix`](services/unpackerr.nix).
 - Storage and applications: Attic, Immich, PinePods, rclone, ZFS scrubs, and
   Nginx. TypeType's seven containers run here after the authorized migration;
   see [`../../docs/typetype.md`](../../docs/typetype.md) for validation and the

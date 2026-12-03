@@ -1,10 +1,15 @@
-{config, lib, pkgs, ...}:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   security.acme = {
-     acceptTerms = true;
-     defaults = {
-       email = "basn@lan2k.org";
-     };
+    acceptTerms = true;
+    defaults = {
+      email = "basn@lan2k.org";
+    };
   };
   services.nginx = {
     enable = true;
@@ -13,9 +18,6 @@
     recommendedGzipSettings = true;
     recommendedProxySettings = true;
     clientMaxBodySize = "5G";
-    # Only allow PFS-enabled ciphers with AES256
-    sslCiphers = "AES256+EECDH:AES256+EDH:!aNULL";
-    sslDhparam = "/etc/ssl/dhparam4096.pem";
     appendHttpConfig = ''
       # Add HSTS header with preloading to HTTPS requests.
       # Adding this header to HTTP requests is discouraged
@@ -48,8 +50,8 @@
         enableACME = true;
         forceSSL = true;
         locations."/" = {
-           proxyPass =  "http://127.0.0.1:9090";
-         };
+          proxyPass = "http://127.0.0.1:9090";
+        };
       };
     };
   };

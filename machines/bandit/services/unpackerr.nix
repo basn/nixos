@@ -1,18 +1,11 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ config, ... }:
 
 {
-  imports = [ ./modules/unpackerr.nix ];
   services.unpackerr = {
     enable = true;
 
     user = "plex";
     group = "plex";
-    environmentFile = config.sops.secrets.unpackerr-env.path;
 
     # Look up default unpackerr config, its in toml format
     settings = {
@@ -32,5 +25,28 @@
         }
       ];
     };
+  };
+
+  systemd.services.unpackerr.serviceConfig = {
+    EnvironmentFile = config.sops.secrets.unpackerr-env.path;
+
+    # Keep the sandbox from the former local module.
+    ProtectHome = "yes";
+    DeviceAllow = [ "" ];
+    LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    PrivateDevices = true;
+    ProtectClock = true;
+    ProtectControlGroups = true;
+    ProtectHostname = true;
+    ProtectKernelLogs = true;
+    ProtectKernelModules = true;
+    ProtectKernelTunables = true;
+    ProtectProc = "invisible";
+    RestrictNamespaces = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    SystemCallArchitectures = "native";
+    PrivateUsers = true;
   };
 }
