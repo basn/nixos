@@ -147,6 +147,37 @@ is not covered by the configured ZnapZend datasets. Before deploying an image
 upgrade for either service, create and verify a recoverable backup of its
 persisted state. Repository image-pin changes do not perform that live backup.
 
+## Authentik 2026.11 upgrade preflight
+
+The [2026.11.0 release](https://github.com/goauthentik/authentik/releases/tag/version/2026.11.0)
+is the next stable series after 2026.8.7. Server and worker use the same
+official GHCR image index, verified on 2026-12-04 against the registry and a
+local SHA-256, including the Linux amd64 and arm64 manifests and image configs.
+Read the [upstream breaking changes](https://version-2026-11.goauthentik.io/releases/2026.11/#breaking-changes)
+before any push that could auto-deploy this upgrade.
+
+- Verify an independent, restorable pre-upgrade backup of the Authentik
+  PostgreSQL database and cluster roles/globals, plus persisted media.
+  Authentik does not support downgrading a migrated database; retain the
+  previous image pin and a tested restore plan. Schedule a maintenance window:
+  the event-index migration blocks writes to the events table.
+- Under **System → Settings**, verify **Base URL** is `https://auth.basn.se`.
+  Authentik requires a Base URL to start after initial setup. Both containers
+  supply `AUTHENTIK_WEB__BASE_URL` as a fallback; it does not overwrite a saved
+  value.
+- Review live integrations and role membership: upgrade any external outposts
+  in lockstep, review members of **authentik Read-only** (now granted access to
+  the Admin interface), and ensure custom property mappings return a dictionary
+  or `None`. Check the release notes for any SAML, Entra ID, RAC, additional
+  tenants, or API clients in use; the repository does not establish their live
+  inventory.
+
+After an authorized deployment, verify server and worker readiness, the
+embedded outpost's forward auth, and OIDC login for configured clients.
+Confirm the PinePods blueprint reconciles and test both allowed and denied
+PinePods OIDC access. Its blueprint remains version 1; only its editor schema
+reference changed.
+
 ## PostgreSQL security maintenance gate
 
 Authentik's PostgreSQL pin is 17.12 (previously 17.11). Its official Docker Hub

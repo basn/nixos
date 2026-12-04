@@ -1,7 +1,8 @@
 { config, ... }:
 let
   authentikSecrets = config.sops.secrets.authentik.path;
-  authentikImage = "ghcr.io/goauthentik/server:2026.8.7@sha256:5cee18c7a4304d0d8df1419be0dfe38738538d1fc40b0b38156fa29573346a20";
+  authentikImage = "ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398";
+  authentikBaseUrl = "https://auth.basn.se";
 in
 {
   sops.templates.authentik-pinepods-env = {
@@ -94,6 +95,7 @@ in
           AUTHENTIK_POSTGRESQL__PASSWORD = "env://POSTGRES_PASSWORD";
           AUTHENTIK_POSTGRESQL__USER = "authentik";
           AUTHENTIK_REDIS__HOST = "authentik-redis";
+          AUTHENTIK_WEB__BASE_URL = authentikBaseUrl;
         };
         environmentFiles = [ authentikSecrets ];
         volumes = [ "/docker/authentik/media:/media:U" ];
@@ -121,6 +123,7 @@ in
           AUTHENTIK_POSTGRESQL__PASSWORD = "env://POSTGRES_PASSWORD";
           AUTHENTIK_POSTGRESQL__USER = "authentik";
           AUTHENTIK_REDIS__HOST = "authentik-redis";
+          AUTHENTIK_WEB__BASE_URL = authentikBaseUrl;
         };
         environmentFiles = [
           authentikSecrets
