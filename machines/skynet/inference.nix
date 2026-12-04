@@ -1,8 +1,8 @@
 { config, pkgs, ... }:
 let
-  model = "Qwen/Qwen3.8-Flash-Next-FP8";
-  revision = "7fb48d708ca6cd8eeed8f4db0433be18af96984f";
-  checkpoint = "/var/lib/skynet-qwen38-fp8/${revision}";
+  model = "Qwen/Qwen4-35B-A3B";
+  revision = "849378c8db0d4537b7c6731738147378729d8920";
+  checkpoint = "/var/lib/skynet-qwen4-bf16/${revision}";
 in
 {
   sops.secrets = {
@@ -69,7 +69,9 @@ in
   virtualisation.oci-containers = {
     backend = "podman";
     containers.skynet-inference = {
-      image = "docker.io/vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1";
+      # linux/amd64 manifest of the official qwen4 image used in the trial.
+      image = "docker.io/vllm/vllm-openai@sha256:5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae";
+      pull = "never";
       networks = [ "none" ];
       environment = {
         HF_HOME = "/tmp/hf";
@@ -92,29 +94,29 @@ in
         "--ipc=private"
         "--shm-size=16g"
         "--ulimit=memlock=-1:-1"
-        "--memory=320g"
-        "--memory-swap=320g"
+        "--memory=300g"
+        "--memory-swap=300g"
+        "--security-opt=no-new-privileges"
         "--umask=0007"
       ];
       cmd = [
         "/model"
         "--served-model-name=${model}"
+        "--trust-remote-code"
         "--load-format=safetensors"
+        "--dtype=bfloat16"
         "--uds=/run/inference/vllm.sock"
         "--tensor-parallel-size=2"
         "--distributed-executor-backend=mp"
         "--max-model-len=262144"
-        "--max-num-seqs=4"
-        ''--engram-config={"cpu_offload":true,"disk_offload":false,"dp_shared_memory":false}''
-        "--moe-backend=triton"
-        "--kv-cache-dtype=fp8"
+        "--max-num-seqs=1"
+        "--kv-cache-dtype=nvfp4"
         "--attention-config.indexer_kv_dtype=fp8"
         "--gpu-memory-utilization=0.88"
+        "--disable-flashinfer-autotune"
         "--disable-prefix-caching"
         "--language-model-only"
-        "--reasoning-parser=qwen3"
-        "--enable-auto-tool-choice"
-        "--tool-call-parser=qwen3_coder"
+        "--reasoning-parser=qwen4"
       ];
     };
   };
@@ -124,8 +126,15 @@ in
       key=${config.sops.secrets.inference-api-key.path}
       test -r "$key" && test "$(${pkgs.coreutils}/bin/wc -c < "$key")" -eq 64 &&
         ${pkgs.gnugrep}/bin/grep -qxE '[0-9a-f]{64}' "$key" || exit 1
-      test -s ${checkpoint}/checkpoint/model.safetensors.index.json &&
-        ${pkgs.gnugrep}/bin/grep -Fq '"revision": "${revision}"' ${checkpoint}/verified.json || exit 1
+      test -s ${checkpoint}/checkpoint/config.json &&
+        test -s ${checkpoint}/checkpoint/model.safetensors.index.json &&
+        test -s ${checkpoint}/checkpoint/tiktoken.model &&
+        ${pkgs.gnugrep}/bin/grep -Fxq '  "model": "${model}",' ${checkpoint}/verified.json &&
+        ${pkgs.gnugrep}/bin/grep -Fxq '  "revision": "${revision}",' ${checkpoint}/verified.json &&
+        ${pkgs.gnugrep}/bin/grep -Fxq '  "safetensors_shards": 33,' ${checkpoint}/verified.json || exit 1
+      for shard in {00001..00033}; do
+        test -s "${checkpoint}/checkpoint/model-$shard-of-00033.safetensors" || exit 1
+      done
       ${pkgs.coreutils}/bin/install -d -m 2750 -o root -g ${config.services.nginx.group} /run/skynet-inference/api
     '';
     # Daemonless Podman does not inherit the toolkit's podman.service ordering.
