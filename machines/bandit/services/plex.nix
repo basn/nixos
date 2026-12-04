@@ -4,12 +4,12 @@
   services.plex =
     let
       plexPass = pkgs.plex.override {
-        # Remove this override once nixpkgs provides Plex 1.43.6.11100 or newer.
+        # Remove this override once nixpkgs provides Plex 1.43.6.11212 or newer.
         plexRaw = pkgs.plexRaw.overrideAttrs (old: rec {
-          version = "1.43.6.11100-5215553a5";
+          version = "1.43.6.11212-fa660d0cd";
           src = pkgs.fetchurl {
             url = "https://downloads.plex.tv/plex-media-server-new/${version}/debian/plexmediaserver_${version}_amd64.deb";
-            sha256 = "07ypz791wmh80xh2ralm7i4d7iykshpn0jaffavh2m6hfii5b0ja";
+            sha256 = "0rfvw4gk6k78s5q6l0r8vyyd2mhccwk0y4a6gfml3lzrsdjwdz5z";
           };
         });
       };
