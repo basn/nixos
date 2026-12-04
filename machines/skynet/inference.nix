@@ -117,6 +117,8 @@ in
         "--disable-prefix-caching"
         "--language-model-only"
         "--reasoning-parser=qwen4"
+        "--enable-auto-tool-choice"
+        "--tool-call-parser=qwen4"
       ];
     };
   };

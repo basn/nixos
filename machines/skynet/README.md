@@ -6,8 +6,10 @@ Flake output: `skynet`. [`inference.nix`](inference.nix) configures
 `https://skynet.basn.se/v1` endpoint, bearer authentication, Unix socket,
 and restricted Nginx TLS ingress are unchanged. Clients must request the exact
 new model ID; the previous Qwen3.8 and Qwen3.5 IDs are not aliases. Notify
-external clients before activation: serving is text-only, limited to a single
-concurrent sequence, and does not enable automatic tool-call parsing.
+external clients before activation: serving is text-only and limited to a
+single concurrent sequence. The Qwen4 parser supports OpenAI-compatible
+`tool_choice: "auto"` on `/v1/chat/completions`, including streaming. vLLM
+returns structured calls for the client to handle; Skynet does not execute them.
 
 The offline container uses unquantized BF16 weights, TP2 on both H100 NVLs,
 the Python frontend, pinned-host Engram offload (the image default), NVFP4 KV
@@ -90,8 +92,13 @@ unauthenticated requests.
 
 After switching, check local socket health and authenticated model listing, and
 plain and streamed completions on the normal TLS ingress from an allowlisted
-client. Confirm missing/invalid keys receive `401`, disallowed clients receive
-`403`, and no temporary gate or watchdog remains. In the isolated 2026-12-04
-trial, Qwen4 returned the exact hidden value from a 261,854-token prompt with
-no observed truncation (10.55 s to first token). The trial did not cover
-concurrent long requests or authenticated production TLS with Qwen4.
+client. Verify an automatic synthetic tool call returns an ID, the expected
+function name, and valid JSON arguments, then send a fixture result with that
+ID and check the final response uses it without executing any generated
+command. Confirm missing/invalid keys receive `401`, disallowed clients receive
+`403`, and no temporary gate or watchdog remains.
+
+In the isolated 2026-12-04 trial, Qwen4 returned the exact hidden value from a
+261,854-token prompt with no observed truncation (10.55 s to first token). The
+trial did not cover concurrent long requests or authenticated production TLS
+with Qwen4.
