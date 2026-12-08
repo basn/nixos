@@ -61,6 +61,8 @@ UI settings in `~/.local/state/noctalia/settings.toml` merge last and can overri
 these declarative defaults.
 
 - Noctalia Greeter on greetd, Plasma 6, and the Umbriel/Noctalia session.
+- [Luciole](https://github.com/noctalia-dev/luciole) is available through Hjem
+  without changing file manager defaults or portals.
 - NetworkManager, PipeWire/WirePlumber, and GNOME Keyring for Umbriel sessions.
 - Steam, Gamescope support, and 32-bit graphics; the VR specialisation remains
   available but disabled.

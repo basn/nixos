@@ -12,6 +12,8 @@ desktop environment.
 
 - Umbriel and Noctalia, with the shared `hjem/` user environment, workspace
   taskbar, Volantes cursor, and Wayland application environment.
+- [Luciole](https://github.com/noctalia-dev/luciole) is available through Hjem
+  without changing file manager defaults or portals.
 - Noctalia greeter and Plasma 6 fallback; Steam is explicitly disabled.
 - Bootvine with quiet boot, retaining the laptop's
   touchpad module blacklist and ZFS encryption credential request.

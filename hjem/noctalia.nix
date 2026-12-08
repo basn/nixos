@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ inputs, pkgs, ... }:
 {
   hjem = {
     users = {
@@ -6,6 +6,7 @@
         packages = with pkgs; [
           noctalia
           satty
+          inputs.luciole.packages.${pkgs.stdenv.hostPlatform.system}.default
         ];
       };
     };
