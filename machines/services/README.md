@@ -215,11 +215,11 @@ authorization. This repository patch performs none and is not live remediation.
 
 ## Grafana package update
 
-After the 2026-11-15 named-input lock refresh, Services' native Grafana
-evaluated to 13.0.13 (previously 13.0.12) from the then-primary stable input.
-Grafana has no package override and now follows Services' primary
-`nixpkgs-unstable-small` input. The earlier evaluation does not establish the
-version from this input or confirm a successful build or deployment.
+Services' native Grafana has no package override; it follows the host's
+primary stable `nixpkgs` input (`nixos-26.11-small`). After the 2026-11-15
+named-input lock refresh, it evaluated to 13.0.13 (previously 13.0.12).
+That historical evaluation does not verify the currently locked version or
+confirm a successful build or deployment.
 
 ```sh
 nix build .#nixosConfigurations.services.config.system.build.toplevel --no-link

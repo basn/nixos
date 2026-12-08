@@ -63,10 +63,11 @@ of OpenCode's working directory; keep that checkout available at this path.
 `flake.nix` is the authoritative inventory of NixOS hosts and installation
 media; read it to identify affected outputs and imports.
 
-Installed hosts use the locked `nixpkgs-unstable-small` input
-(`nixos-unstable-small`) as their primary NixOS and package set. Installer ISOs
-continue to use the locked `nixpkgs` input (`nixos-26.11-small`). Explicit
-secondary package selections and input follows are unchanged.
+The default NixOS and package set is the locked `nixpkgs` input
+(`nixos-26.11-small`), including for both installer ISOs. Hosts with an explicit
+`nixpkgsLib` override in [`flake.nix`](flake.nix) use the locked
+`nixpkgs-unstable-small` input (`nixos-unstable-small`) instead. Individual
+packages and module inputs can still use their separately configured sources.
 
 ### Sudo policy
 
