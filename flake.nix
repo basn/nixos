@@ -61,7 +61,7 @@
       unstableSmall = mkPkgs inputs.nixpkgs-unstable-small;
       mkHost =
         {
-          nixpkgsLib ? lib,
+          nixpkgsLib ? inputs.nixpkgs-unstable-small.lib,
           modules,
           includeCommon ? true,
           includeNetbird ? true,
@@ -125,7 +125,6 @@
           modules = baseModules ++ [ ./machines/vault/configuration.nix ];
         };
         laptop = mkHost {
-          nixpkgsLib = inputs.nixpkgs-unstable.lib;
           includeAutoUpgradeRole = true;
           extraSpecialArgs = { inherit unstableSmall; };
           modules = baseModules ++ [
@@ -135,7 +134,6 @@
           ];
         };
         battlestation = mkHost {
-          nixpkgsLib = inputs.nixpkgs-unstable.lib;
           includeZfsRole = true;
           includeAutoUpgradeRole = true;
           includeSmartdRole = true;
@@ -170,13 +168,11 @@
           modules = baseModules ++ [ ./machines/cygate2/configuration.nix ];
         };
         skynet = mkHost {
-          nixpkgsLib = inputs.nixpkgs-unstable-small.lib;
           includeZfsRole = true;
           includeAutoUpgradeRole = true;
           modules = baseModules ++ [ ./machines/skynet/configuration.nix ];
         };
         hermes = mkHost {
-          nixpkgsLib = inputs.nixpkgs-unstable.lib;
           includeAutoUpgradeRole = true;
           modules = [
             inputs.hermes-agent.nixosModules.default
@@ -221,6 +217,7 @@
         };
         # nix build .#nixosConfigurations.minimalIso.config.system.build.isoImage
         minimalIso = mkHost {
+          nixpkgsLib = inputs.nixpkgs.lib;
           includeCommon = false;
           modules = [
             (
@@ -235,6 +232,7 @@
           ];
         };
         graphicalIso = mkHost {
+          nixpkgsLib = inputs.nixpkgs.lib;
           includeCommon = false;
           modules = [
             inputs.nvf.nixosModules.default
