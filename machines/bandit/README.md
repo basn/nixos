@@ -3,12 +3,13 @@
 Flake output: `bandit`.
 
 Bandit is the storage, media, and automation host. It uses ZFS and runs Plex,
-Jellyfin, Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN confinement,
-Unpackerr, Immich, PinePods, Attic, rclone, and Nginx.
+Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN confinement, Unpackerr,
+Immich, PinePods, Attic, rclone, and Nginx. The repository declares Silo as the
+replacement for live Jellyfin; [cutover is blocked on Intel graphics](../../docs/silo.md).
 
 ## Configured services
 
-- Media and automation: Plex, Jellyfin, Sonarr, Radarr, Prowlarr, Muxarr,
+- Media and automation: Plex, Silo (pending cutover), Sonarr, Radarr, Prowlarr, Muxarr,
   Unpackerr, and qBittorrent in a WireGuard-constrained network namespace.
   Unpackerr uses the upstream NixOS module with a host-specific systemd
   sandbox and SOPS environment file configured in

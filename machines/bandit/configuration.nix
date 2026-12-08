@@ -16,7 +16,7 @@
     ./services/bittorrent.nix
     ./services/unpackerr.nix
     ./rclone/rclone.nix
-    ./services/jellyfin.nix
+    ./services/silo.nix
     ./sops.nix
     ./services/immich.nix
     ./services/pinepods.nix

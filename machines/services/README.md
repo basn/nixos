@@ -27,6 +27,9 @@ The PinePods public ingress and declarative Authentik application are documented
 in [`../../docs/pinepods.md`](../../docs/pinepods.md).
 The Muxarr public ingress and manual Authentik prerequisites are documented in
 [`../../docs/muxarr.md`](../../docs/muxarr.md).
+The repository replaces the Jellyfin vhost with gated, native Silo ingress and
+a group-restricted Authentik OIDC application. Do not deploy the replacement
+before the [Silo cutover prerequisites](../../docs/silo.md) are met.
 TypeType's public TLS/auth ingress remains here and relays to Bandit; the
 completed cold cutover, user-reported functionality and auto-upgrade pause are documented in
 [`../../docs/typetype.md`](../../docs/typetype.md).

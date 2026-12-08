@@ -358,32 +358,28 @@ in
           proxyWebsockets = true;
         };
       };
-      "jellyfin.basn.se" = {
+      "silo.basn.se" = {
         enableACME = true;
         forceSSL = true;
+        extraConfig = "access_log off;";
         locations."/" = {
-          proxyPass = "http://192.168.180.10:8096";
+          proxyPass = "http://192.168.180.10:80";
+          proxyWebsockets = true;
           recommendedProxySettings = false;
-          extraConfig =
-            "proxy_set_header Host $host;"
-            + "proxy_set_header X-Real-IP $remote_addr;"
-            + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
-            + "proxy_set_header X-Forwarded-Protocol $scheme;"
-            + "proxy_set_header X-Forwarded-Host $http_host;"
-            + "proxy_buffering off;";
-        };
-        locations."/socket" = {
-          proxyPass = "http://192.168.180.10:8096";
-          recommendedProxySettings = false;
-          extraConfig =
-            "proxy_http_version 1.1;"
-            + "proxy_set_header Upgrade $http_upgrade;"
-            + "proxy_set_header Connection 'upgrade';"
-            + "proxy_set_header Host $host;"
-            + "proxy_set_header X-Real-IP $remote_addr;"
-            + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
-            + "proxy_set_header X-Forwarded-Protocol $scheme;"
-            + "proxy_set_header X-Forwarded-Host $http_host;";
+          extraConfig = ''
+            proxy_set_header Host silo.basn.se;
+            proxy_set_header X-Forwarded-Host silo.basn.se;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header Forwarded "";
+            proxy_set_header Authorization $http_authorization;
+            proxy_set_header Range $http_range;
+            proxy_set_header If-Range $http_if_range;
+            proxy_buffering off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+          '';
         };
       };
       "immich.basn.se" = {

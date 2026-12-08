@@ -11,6 +11,12 @@ in
     '';
     mode = "0400";
   };
+  sops.templates.authentik-silo-env = {
+    content = ''
+      SILO_OIDC_CLIENT_SECRET=${config.sops.placeholder.silo-oidc-client-secret}
+    '';
+    mode = "0400";
+  };
 
   # Use the upstream images so flake updates do not build Authentik's Node/V8
   # web assets locally.  The native PostgreSQL 14 data remains untouched as a
@@ -128,10 +134,12 @@ in
         environmentFiles = [
           authentikSecrets
           config.sops.templates.authentik-pinepods-env.path
+          config.sops.templates.authentik-silo-env.path
         ];
         volumes = [
           "/docker/authentik/media:/media:U"
           "${./authentik-blueprints/pinepods.yaml}:/blueprints/pinepods.yaml:ro"
+          "${./authentik-blueprints/silo.yaml}:/blueprints/silo.yaml:ro"
         ];
       };
     };

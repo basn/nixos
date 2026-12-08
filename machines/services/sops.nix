@@ -34,6 +34,11 @@
         key = "pinepods/oidc-client-secret";
         restartUnits = [ "podman-authentik-worker.service" ];
       };
+      silo-oidc-client-secret = {
+        sopsFile = ./secrets/silo.yaml;
+        mode = "0400";
+        restartUnits = [ "podman-authentik-worker.service" ];
+      };
     };
   };
 }
