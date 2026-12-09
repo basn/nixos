@@ -386,6 +386,30 @@ in
             + "proxy_set_header X-Forwarded-Host $http_host;";
         };
       };
+      "silo.basn.se" = {
+        enableACME = true;
+        forceSSL = true;
+        extraConfig = "access_log off;";
+        locations."/" = {
+          proxyPass = "http://192.168.180.10:80";
+          proxyWebsockets = true;
+          recommendedProxySettings = false;
+          extraConfig = ''
+            proxy_set_header Host silo.basn.se;
+            proxy_set_header X-Forwarded-Host silo.basn.se;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header Forwarded "";
+            proxy_set_header Authorization $http_authorization;
+            proxy_set_header Range $http_range;
+            proxy_set_header If-Range $http_if_range;
+            proxy_buffering off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+          '';
+        };
+      };
       "immich.basn.se" = {
         enableACME = true;
         forceSSL = true;

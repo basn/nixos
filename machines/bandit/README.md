@@ -3,12 +3,19 @@
 Flake output: `bandit`.
 
 Bandit is the storage, media, and automation host. It uses ZFS and runs Plex,
-Jellyfin, Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN confinement,
-Unpackerr, Immich, PinePods, Attic, rclone, and Nginx.
+Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN confinement, Unpackerr,
+Immich, PinePods, Attic, rclone, and Nginx. Native Silo runs alongside Jellyfin;
+see the [rollout record and recovery runbook](../../docs/silo.md).
+Silo declares individual read-only binds for `movies`,
+`movies4k`, `tvshows`, `swemovies`, and `anime` from both local ZFS and Telia,
+and ties Silo's lifecycle to the existing `rclone.service`. Applying a media
+bind change closes Silo's public gate on restart; follow the
+[media update procedure](../../docs/silo.md#updating-the-media-binds) to
+restore public access after private verification and approval.
 
 ## Configured services
 
-- Media and automation: Plex, Jellyfin, Sonarr, Radarr, Prowlarr, Muxarr,
+- Media and automation: Plex, Jellyfin, Silo, Sonarr, Radarr, Prowlarr, Muxarr,
   Unpackerr, and qBittorrent in a WireGuard-constrained network namespace.
   Unpackerr uses the upstream NixOS module with a host-specific systemd
   sandbox and SOPS environment file configured in

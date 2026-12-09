@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=https://version-2026-11.goauthentik.io/blueprints/schema.json
+version: 1
+metadata:
+  name: Silo
+  labels:
+    blueprints.goauthentik.io/description: Silo OIDC admission for direct members of the existing friends group
+entries:
+  - model: authentik_providers_oauth2.oauth2provider
+    id: silo-provider
+    identifiers:
+      name: Silo
+    attrs:
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-explicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      client_type: confidential
+      client_id: silo
+      client_secret: !Env SILO_OIDC_CLIENT_SECRET
+      redirect_uris:
+        - matching_mode: strict
+          url: https://silo.basn.se/api/v2/auth/oauth/callback
+          redirect_uri_type: authorization
+      grant_types:
+        - authorization_code
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+
+  - model: authentik_core.application
+    id: silo-application
+    identifiers:
+      slug: silo
+    attrs:
+      name: Silo
+      provider: !KeyOf silo-provider
+      policy_engine_mode: all
+      meta_launch_url: https://silo.basn.se
+
+  # Native Authentik group bindings also accept members of descendant groups.
+  - model: authentik_policies_expression.expressionpolicy
+    id: silo-friends-admission
+    identifiers:
+      name: Silo - direct friends admission
+    attrs:
+      expression: |
+        user = request.user
+        return user.is_authenticated and user.is_active and user.groups.filter(
+            pk="d84f752f-f3fb-479c-bc4c-0f8c49ebe9e2", name="friends"
+        ).exists()
+
+  # Replace only the old order-0 binding, not its group.
+  - model: authentik_policies.policybinding
+    state: absent
+    identifiers:
+      target: !KeyOf silo-application
+      order: 0
+      group: f6ed830e-97d5-4913-a0cb-ce4d96f5d27a # verified legacy silo group
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf silo-application
+      order: 0
+      policy: !KeyOf silo-friends-admission
+    attrs:
+      enabled: true
+      dry_run: false
+      negate: false
+      failure_result: false

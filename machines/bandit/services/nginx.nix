@@ -4,6 +4,29 @@
   pkgs,
   ...
 }:
+let
+  siloRelay = {
+    proxyPass = "http://127.0.0.1:8185";
+    proxyWebsockets = true;
+    recommendedProxySettings = false;
+    extraConfig = ''
+      allow 10.1.1.8/32;
+      deny all;
+      proxy_set_header Host silo.basn.se;
+      proxy_set_header X-Forwarded-Host silo.basn.se;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Real-IP $http_x_real_ip;
+      proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+      proxy_set_header Forwarded "";
+      proxy_set_header Authorization $http_authorization;
+      proxy_set_header Range $http_range;
+      proxy_set_header If-Range $http_if_range;
+      proxy_buffering off;
+      proxy_read_timeout 3600s;
+      proxy_send_timeout 3600s;
+    '';
+  };
+in
 {
   services.nginx = {
     enable = true;
@@ -53,6 +76,17 @@
             proxy_set_header X-Forwarded-Host $http_x_forwarded_host;
           '';
         };
+      };
+      "silo.basn.se" = {
+        extraConfig = ''
+          # Access logs must not record OAuth codes or signed media URLs.
+          access_log off;
+          if (!-f /run/silo/public-ready) { return 503; }
+        '';
+        locations."/" = siloRelay;
+        # The pinned native API uses a separate read-only /system/setup status
+        # route. The first-admin route is never reachable through the relay.
+        locations."~ ^/api/v2/auth/setup/?$".return = "404";
       };
       "muxarr.basn.se" = {
         locations."/" = {

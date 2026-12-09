@@ -1,0 +1,19 @@
+apiVersion: 1
+plugins:
+  silo.auth.oidc:
+    version: 0.3.0
+    config:
+      display_name:
+        value: Authentik
+      connection:
+        issuer_url: https://auth.basn.se/application/o/silo/
+        client_id: silo
+        client_secret: { fromEnv: SILO_OIDC_CLIENT_SECRET }
+        scopes: openid profile email
+      access:
+        admin_groups: ""
+    auth_binding:
+      capability_id: oidc
+      enabled: true
+      auto_provision: true
+      callback: stable
