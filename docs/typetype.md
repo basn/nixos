@@ -25,7 +25,22 @@ destination. The following preparation/checklist sections describe the plan.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
 
-## Repository update — TypeType 1.21.0
+## Repository update — TypeType 1.22.0
+
+Bandit's web, Kotlin server, token, and downloader image pins move together from
+1.21.0 to [1.22.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.22.0).
+All four GHCR tag digests, Linux/amd64 manifests, and image configs were
+verified on 2026-12-09. Bandit stays on Kotlin. This change does not enable
+plugins or optional Twitch/Live and does not change the PostgreSQL, Dragonfly,
+or Garage pins.
+
+The release changes YouTube playback and the download flow. Before an
+authorized rollout, follow the [rollout gates](#typetype-rollout-gates).
+Afterward, verify that all four component version endpoints report 1.22.0
+and test authenticated playback, seek/resume, and download completion through
+the public endpoint. The pin update has not been deployed or tested at runtime.
+
+### Historical repository update — TypeType 1.21.0
 
 Bandit's web, Kotlin server, token, and downloader images move together from
 1.19.1 to [1.21.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.21.0).

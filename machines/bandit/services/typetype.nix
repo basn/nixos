@@ -267,7 +267,7 @@ in
     backend = "podman";
     containers = {
       typetype = {
-        image = "ghcr.io/typetype-video/typetype:1.21.0@sha256:abed975273c35d3a3f9fce7765f25b6833d3f50e5c2f8866cfca482e7d127fe4";
+        image = "ghcr.io/typetype-video/typetype:1.22.0@sha256:b2161d6b226cb197faf935ce27287e203cffb44e43150d851d1f61d52d34c563";
         networks = [ "typetype" ];
         ports = [ "127.0.0.1:18082:80" ];
         volumes = [ "${typetypeNginx}:/etc/nginx/templates/default.conf.template:ro" ];
@@ -275,7 +275,7 @@ in
       };
 
       typetype-server = {
-        image = "ghcr.io/typetype-video/typetype-server:1.21.0@sha256:1dff1d11222caf1ad74d53afac9715a0ff328ae0ed22ec1a75b94dd2911280c2";
+        image = "ghcr.io/typetype-video/typetype-server:1.22.0@sha256:6a98056bcc46f61b56bc5365e3e0cf8817f75eaf9642aa8e9aa42d686a64c16c";
         networks = [ "typetype" ];
         environment = {
           ALLOWED_ORIGINS = "https://tube.basn.se";
@@ -301,7 +301,7 @@ in
       };
 
       typetype-downloader = {
-        image = "ghcr.io/typetype-video/typetype-downloader:1.21.0@sha256:c4261cdac67d5ea92401dc4e58c99fc510d63620d01b98da98b6b509855ab9d8";
+        image = "ghcr.io/typetype-video/typetype-downloader:1.22.0@sha256:ff3cd39b18d5dcb2c52afbb766d35b878865d4bc246bd30efc809fcd808e23dc";
         networks = [ "typetype" ];
         environment = {
           HTTP_PORT = "18093";
@@ -335,7 +335,7 @@ in
       };
 
       typetype-token = {
-        image = "ghcr.io/typetype-video/typetype-token:1.21.0@sha256:94f10347dfb6abe29b3a8c8dcd3b8d32d870fd5506c7e3a30880b0b1e9bc5c76";
+        image = "ghcr.io/typetype-video/typetype-token:1.22.0@sha256:b08dcbb00f40d64177a90910ac83bfe8ce496f71dd786ad506d2ca1fa2e7de36";
         networks = [ "typetype" ];
         extraOptions = [ "--ipc=host" ];
         environment = {
