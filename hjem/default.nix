@@ -1,4 +1,9 @@
-{ pkgs, inputs, ... }:
+{
+  pkgs,
+  inputs,
+  unstablePkgs,
+  ...
+}:
 {
   imports = [
     ./browsers.nix
@@ -18,8 +23,8 @@
         packages = with pkgs; [
           spotify
           discord
-          equibop
-          signal-desktop
+          unstablePkgs.equibop
+          unstablePkgs.signal-desktop
           orca-slicer
           virt-manager
           libvirt

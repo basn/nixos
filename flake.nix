@@ -128,7 +128,7 @@
         laptop = mkHost {
           nixpkgsLib = inputs.nixpkgs-unstable-small.lib;
           includeAutoUpgradeRole = true;
-          extraSpecialArgs = { inherit unstableSmall; };
+          extraSpecialArgs = { inherit unstablePkgs unstableSmall; };
           modules = baseModules ++ [
             ./machines/laptop/configuration.nix
             inputs.hjem.nixosModules.default
@@ -140,7 +140,7 @@
           includeZfsRole = true;
           includeAutoUpgradeRole = true;
           includeSmartdRole = true;
-          extraSpecialArgs = { inherit unstableSmall; };
+          extraSpecialArgs = { inherit unstablePkgs unstableSmall; };
           modules = baseModules ++ [
             ./machines/battlestation/default.nix
             inputs.hjem.nixosModules.default
