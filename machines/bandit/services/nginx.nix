@@ -81,7 +81,10 @@ in
         extraConfig = ''
           # Access logs must not record OAuth codes or signed media URLs.
           access_log off;
+          # Enforce the durable operator decision independently of the probe.
+          open_file_cache off;
           if (!-f /run/silo/public-ready) { return 503; }
+          if (!-f /var/lib/silo-ingress/released) { return 503; }
         '';
         locations."/" = siloRelay;
         # The pinned native API uses a separate read-only /system/setup status

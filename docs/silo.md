@@ -15,6 +15,14 @@ readiness. The integration on `main` carries the staged Silo and Jellyfin
 configuration but retains `main`'s independent Attic migration/index changes
 and Redbot image. The staged generations are not the exact `main` closures.
 
+On 2026-12-09, Bandit generation **91** added automatic readiness to the
+verified generation **90** baseline, preserving the existing Sonarr and Radarr
+configuration. The established instance was enrolled before activation. The
+switch restarted Silo and public HTTPS went from 200 to 503 and back to 200
+without a manual runtime stamp. The release file survived the restart, the
+bootstrap API still returned 404, and anonymous playback returned 401.
+The host was not rebooted.
+
 The pre-change ZFS snapshots below were observed on the hosts. The names
 record UTC; host status commonly reports CET. These are dataset-wide recovery
 points, not Silo-only backups, not proof of database consistency, and not an
@@ -33,10 +41,9 @@ and confirm the recovery point and blast radius before any authorized restore.
 
 A push starts CI but does not itself switch either host. Auto-upgrade is
 independent of CI; both upgrade timers were inactive at the rollout inspection.
-Recheck timer and service state before any planned switch, and allow time for
-private validation and manual gate reopening if Bandit restarts Silo. Do not
-treat the rollout's timer state as a repository setting or infer a future
-activation time from it.
+Recheck timer and service state before any planned switch. Generations before
+automatic readiness use manual release. The rollout's timer state does not
+establish a future activation time.
 
 ## What this revision declares
 
@@ -92,10 +99,9 @@ activation time from it.
   symlink, nested mount, another mount generation, or unreadable by the media
   UID/GID. This makes Telia a dependency of the entire Silo service, not just
   the remote libraries. Use the existing rclone unit for remounts rather than
-  unmounting behind Silo's back. After an unexpected rclone outage, check the
-  mount identity and Silo service; if Silo remains stopped, explicitly start
-  it only after confirming the verified mount has recovered. Recheck private
-  health and manually re-approve public readiness.
+  unmounting behind Silo's back. A start of rclone also requests a Silo start
+  so Silo can recover from a dependency-blocked startup. After an unexpected
+  outage, check the mount identity and both units if they do not recover.
 - Only the Intel PCI render device is bound, through the colon-free udev
   alias `/dev/dri/silo-intel-render` (Podman's `--device` uses `:` as a
   separator). The apparent
@@ -117,7 +123,7 @@ activation time from it.
   The container stop grace is 120 seconds, within systemd's 150-second limit.
 - Services terminates TLS at `https://silo.basn.se` and relays to Bandit
   `192.168.180.10:80`. Bandit permits only the verified Services source
-  `10.1.1.8/32`, checks a local release gate, and relays to `127.0.0.1:8185`.
+  `10.1.1.8/32`, checks both local ingress gates, and relays to `127.0.0.1:8185`.
   The public proxy replaces client-supplied forwarding headers; both hops
   preserve native Authorization, cookies, Range/If-Range and WebSocket
   upgrades. There is no Authentik forward-auth interceptor. No new Bandit
@@ -208,21 +214,71 @@ already-issued Silo tokens.
 
 ## Updating the media binds
 
-This change declares mounts on Bandit only; it does not change Silo libraries,
-accounts, Services, or Jellyfin. Before an authorized switch, confirm the
-intended Bandit revision has built successfully, check for a racing auto-upgrade,
-and record whether `/run/silo/public-ready` is present. The Silo restart clears
-that gate, so plan for a public interruption if the service was already released.
+Media bind changes on Bandit do not configure Silo libraries. Before an
+authorized switch, confirm the intended Bandit revision has built successfully
+and check for a racing auto-upgrade. If the change needs private verification,
+set the [maintenance hold](#public-enrollment-and-maintenance-hold) before
+switching. Otherwise an enrolled host will reopen automatically once the
+restarted service passes readiness.
 
 After the switch, confirm the expected Bandit generation, healthy Silo and
 rclone services, and the expected read-only child binds with no source parent
 bind. Verify private Silo setup, plugin health and representative file reads,
-including on the new roots. If the gate was open before the switch, restore
-public access only after the private checks pass and reopening is authorized:
-on Bandit, run `sudo install -m 0644 /dev/null /run/silo/public-ready`, then
-verify `https://silo.basn.se` serves normally. If checks fail, leave the gate
-closed pending recovery. This procedure does not release a previously closed
-staging instance.
+including on the new roots. Clear the hold only after these checks pass and
+reopening is authorized. If the instance was private before the change, leave
+it private.
+
+## Public enrollment and maintenance hold
+
+Bandit serves public requests only when both `/var/lib/silo-ingress/released`
+and `/run/silo/public-ready` are present. Only root can write either gate.
+The release decision lives outside the application dataset, survives restarts
+and reboots, and is absent on first activation. Nginx checks it on every new
+request, independently of the readiness service.
+
+`silo-readiness.service` runs after and stops with `podman-silo.service`.
+After mount and container startup checks, it probes the loopback HTTP API with
+bounded requests. It requires `200` and JSON from `/api/v2/system/setup` with
+`needs_setup: false` and `wizard_completed: true`, plus the Authentik OAuth
+provider and its native sign-in path from `/api/v2/auth/providers`. It also
+requests a known embedded asset from that installation's plugin RPC. This
+works with on-demand plugin activation and tests the local route without
+starting a login or using a credential. It does not prove that Authentik is
+reachable, that its admission policy works, or that token exchange succeeds.
+The manual commissioning and recovery checks still verify those properties.
+
+Failed or timed-out probes keep the gate closed or clear it and retry after
+five seconds; a slow startup does not restart the container. A service stop
+clears the runtime gate, and a new start must check readiness again. The
+checker also logs the change between ready and waiting; use
+`journalctl -u silo-readiness.service -b` on Bandit for these transitions.
+
+- **Enroll the established instance once:** after the new Bandit closure has
+  been activated under authorization, confirm the expected generation,
+  verify the private readiness and Silo/Authentik configuration below, and
+  confirm the public URL stays at 503 with no release file. Then, on Bandit,
+  run `sudo install -o root -g root -m 0644 /dev/null /var/lib/silo-ingress/released`
+  and verify `https://silo.basn.se`. Routine restarts and reboots require no
+  further enrollment. A fresh setup stays private until both setup and this
+  explicit release are complete.
+  For an already-released, verified legacy instance, an authorized migration
+  can enroll immediately before the switch so that the switch itself tests
+  automatic recovery. Create the directory with
+  `sudo install -d -o root -g root -m 0755 /var/lib/silo-ingress` and use the same
+  enrollment command. Confirm the new service creates its own runtime gate.
+- **Hold for maintenance, restores, or auth changes:** on Bandit, run
+  `sudo rm -f /var/lib/silo-ingress/released` and verify public 503 before
+  changing anything. Probes may still report that private Silo is healthy;
+  they cannot recreate the release decision. A hold blocks new public
+  requests but does not disconnect already established streams or WebSockets.
+  Stop Silo as part of an authorized restore that requires quiescence, and
+  keep it stopped while changing data; a separate managed rclone start can
+  request Silo again.
+- **Resume after a hold:** verify the running instance privately, including
+  restored setup and authorization state, and check the current readiness
+  unit. Recreate `/var/lib/silo-ingress/released` with the enrollment command
+  only after those checks pass and reopening is authorized. Do not manually
+  create the runtime gate.
 
 ## Private verification, release and recovery
 
@@ -271,25 +327,18 @@ staging instance.
    systemd failures. Confirm ingress returns 503 while the gate is closed.
    Verify the Silo admission policy and strict callback binding as described
    above; do not change group membership as part of verification.
-5. A 503 from `https://silo.basn.se` can mean the readiness gate is closed,
-   not that the URL needs changing. Do not open the gate until private Owner
-   setup is complete, local break-glass recovery and serving are verified, and
-   the intended Authentik admission policy is confirmed. Never change group
-   membership without approval. To release after authorization, on Bandit create the
-   empty root-owned gate file with
-   `sudo install -m 0644 /dev/null /run/silo/public-ready`.
-   **Every container service restart or reboot closes the gate** (the normal
-   service stop path also clears it): recheck
-   startup/setup/plugin health before recreating it; no permanent stamp
-   survives reboots. Validate public TLS, an allowed and denied Authentik
-   user, no anonymous playback/signup, native client auth, WebSockets,
-   an authenticated byte-range seek, and a real QSV transcode. From a host
-   other than Services, a direct request to Bandit with `Host: silo.basn.se`
-   must be denied while the gate is open. If a check fails, close the gate
-   immediately and keep Jellyfin live.
+5. After Owner setup, break-glass recovery, serving, and the Authentik policy
+   are verified, follow the [enrollment procedure](#public-enrollment-and-maintenance-hold).
+   Validate public TLS, an allowed and denied Authentik user, no anonymous
+   playback/signup, native client auth, WebSockets, an authenticated byte-range
+   seek, and a real QSV transcode. From a host other than Services, a direct
+   request to Bandit with `Host: silo.basn.se` must be denied while ingress is
+   open. If a check fails, set the maintenance hold and keep Jellyfin live.
 
-Rollback: close Silo ingress first (`sudo rm -f /run/silo/public-ready`) and,
-if authorized, stop `podman-silo` or restore the affected host's prior
+Rollback: set the maintenance hold first. Before an authorized rollback to a
+generation with the legacy Nginx gate, stop `silo-readiness.service` and ensure
+`/run/silo/public-ready` is absent: the legacy configuration checks only that
+file. If authorized, stop `podman-silo` or restore the affected host's prior
 known-good generation. For an Authentik rollback, also follow the admission
 policy procedure above. Verify Jellyfin's original HTTPS endpoint and playback.
 DNS is a separate operator action. Do not delete, overwrite or roll back
@@ -300,12 +349,14 @@ before restores and re-run private setup-state/authorization checks.
 
 ## Offline validation
 
-Use installed tools only. From a tracked checkout containing the candidate:
+Use installed tools only. The loopback fixture uses Python 3, Bash, curl and
+jq. From a tracked checkout containing the candidate:
 
 ```sh
 nixfmt --check machines/bandit/{configuration,services/nginx,services/silo}.nix \
   machines/services/{sops,services/authentik,services/nginx}.nix
 git diff --check
+python3 -B tests/silo-readiness.py
 bash scripts/validate-flake.sh --host bandit --host services
 nix eval --offline --no-write-lock-file --no-update-lock-file \
   --option allow-import-from-derivation false --json \

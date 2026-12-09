@@ -8,19 +8,17 @@ Sonarr or Radarr after Authentik admits the request. The deployed nginx change
 keeps the existing Authentik application groups: `sonarr` for Sonarr and
 `radarr` for Radarr. Group policy is managed in Authentik.
 
-The Services upstreams and native Bandit endpoints remain
+The Services upstreams and direct Bandit endpoints are
 `http://192.168.180.10:8989` (Sonarr) and `http://192.168.180.10:7878` (Radarr).
-Bandit's listeners, firewall and native authentication are unchanged so existing
-clients, including Muxarr, can continue using their current URLs and API keys
-without an Authentik session. Direct connections are still subject to the apps'
-own authentication. A browser with network access to Bandit can still reach
-the native login on the direct URL; the Authentik group gate applies to the
-Services hostnames. The strict ingress retains native login and API access
-on Bandit.
+The [Bandit authentication trials](#bandit-external-authentication-trials)
+keep the listeners, firewall, client URLs and native API keys in place. Direct
+API clients, including Muxarr, continue to use their keys without an Authentik
+session. The Authentik group gate applies to the Services hostnames.
 
-## Strict ingress with existing Authentik groups and native login
+## Original strict ingress rollout
 
-These are rollout and verification steps for future use.
+These steps describe the Services rollout with native login still enabled on
+both apps, before the separate Bandit trials.
 
 1. Before an authorized rollout, record the running Services generation and
    check `nixos-upgrade.timer` and `nixos-upgrade.service` so an automatic
@@ -69,46 +67,73 @@ existing outpost sessions, and expire sessions as needed. Any binding rollback
 must be done separately in Authentik; a Services generation rollback does not
 revert Authentik database state.
 
-## Future single-login option
+## Bandit External authentication trials
 
-Keep required native authentication. The existing direct endpoints carry both
-the UI and API on the same listeners. Enabling External would remove native UI
-login from direct connections too, allowing browsers that can reach Bandit to
-avoid the Authentik group policy on Services. Keep External disabled until a separate
-backend boundary is approved and verified.
+Sonarr already runs in `External` mode. The Radarr trial applies the same
+settings to Radarr. Each Services hostname uses Authentik as the only UI
+login, with its own existing application group. Bandit accepts login-free
+direct UI access from approved trusted local clients. In practice any source
+that can reach the raw listener can open the UI: TCP/8989 for Sonarr and
+TCP/7878 for Radarr. Protected API requests still check the native key, but
+browsers that can open the UI can obtain it from the UI bootstrap. Treat
+reachability of either raw port as full access to that app.
 
-A possible follow-up is to keep the old IP and port for an API-only relay on
-Bandit, move the real apps to loopback, and give Services a separate trusted
-upstream. The relay would admit only host-local and Podman-bridge traffic to
-the old IP, and require the client's original `X-Api-Key` on every permitted
-request. A separate fixed `GET /api/v3/diskspace` check could validate the key
-against the app without cookies, Authorization, client query parameters, or a
-stored copy of the key. It would have no UI fallback and no public API route.
-The host firewall would need to reject LAN and VPN traffic independently of
-NetBird's `wt0` accept rule. The bridge interface is an additional restriction;
-membership on the shared bridge is not a client identity.
+Both Bandit service definitions set `auth.method = "External"` and
+`auth.enabled = false`. The second setting takes precedence over a legacy
+`AuthenticationEnabled=true` in `config.xml`, which would otherwise force
+Forms authentication.
 
-The pinned Muxarr client uses `X-Api-Key` on `/api/v3/` reads and writes, and
-Prowlarr's Sonarr and Radarr clients use that header for status and indexer
-operations. This supports investigating the relay, but does not establish
-compatibility for every current client. An existing native client arriving
-from LAN or VPN would lose access, and a client using only query or bearer
-credentials would not pass this header-only check. Before accepting a relay
-cutover, verify the client inventory, real reads and writes from each existing
-runtime, and the auth check on the installed versions: valid key succeeds,
-missing or wrong key is denied even with a browser session, and no UI or
-alternate ingress is reachable. These results have not been established, so
-this patch retains the current endpoints and native login.
+1. Before switching, record Bandit's running and profile closures and check
+   the auto-upgrade timer and service for a possible race. Verify a restorable
+   private backup of the app's `config.xml`; record its current auth method,
+   local bypass policy and direct UI/API behavior for rollback. For the Radarr
+   trial, retain the previous generation with Sonarr's working `External`
+   configuration. Verify that `sonarr.basn.se` enforces `sonarr` and
+   `radarr.basn.se` enforces `radarr`.
+2. Review firewall, forwarding and alternate ingress. Test the app's raw
+   port from a separate Internet connection over IPv4 and any configured
+   public IPv6. For Radarr, test TCP/7878 separately: a passed test for
+   TCP/8989 or for `https://radarr.basn.se` does not cover the raw Radarr
+   listener. Review guest and other known routed paths and test NetBird or
+   other VPN paths separately. Record the tested paths and stop if any known
+   unapproved source can reach the port.
+3. Before an authorized switch, compare the built closure with the running
+   Bandit generation. The Radarr trial should only change Radarr's runtime
+   configuration; stop if other runtime changes are present. Check whether
+   the switch or rollback could restart Silo directly or through rclone,
+   and record whether `/run/silo/public-ready` is present. A Silo restart
+   clears that file; if Silo was publicly available, plan for an interruption
+   and follow its [private verification and release procedure](silo.md#private-verification-release-and-recovery)
+   before any authorized reopening.
+4. After the switch, confirm the expected Bandit generation, the app's service
+   (`radarr.service` for this trial), and its listener. Run these checks
+   without logging keys, cookies or the UI bootstrap response:
+
+   | Path | Expected result |
+   | --- | --- |
+   | Direct app URL from an approved local client | A fresh browser opens the UI without native login. In standalone requests to `/api/v3/diskspace`, missing and wrong keys are rejected; the existing valid key returns JSON. |
+   | Muxarr's existing direct API connection | From Muxarr, complete a real native API read using its existing Radarr URL and credentials. Login HTML, a redirect or cached results do not prove the integration works. |
+   | Both HTTPS names from LAN and outside | Authentik intercepts anonymous UI, API and WebSocket requests, even with a valid native key. A signed-in user outside the relevant app group is denied; a member opens the UI without a second login and gets SignalR updates. |
+   | Raw Radarr TCP/7878 from an unapproved network | Unreachable. Repeat the pre-switch test from an independent Internet connection. |
+   | Sonarr during the Radarr trial | Direct UI and API behavior still matches the working Sonarr baseline. |
+
+If exposure or authentication differs from these expectations, keep affected
+access restricted and restore the recorded previous Bandit generation. For
+Radarr rollback, verify its prior native auth and local bypass policy, Sonarr's
+working `External` mode, and existing native API clients, including Muxarr.
+If rollback does not restore the affected app's auth policy, restore its
+pre-trial authentication settings privately from the backup and recheck them.
+Remove only the affected app's trial override before the next deployment.
 
 ## Repository checks
 
-Run `nixfmt --check machines/services/services/nginx.nix` and
+Run `nixfmt --check machines/bandit/services/{sonarr,radarr}.nix` and
 `git diff --check`. The [documented flake validator](../README.md#standalone-validation-local-or-ci)
-can evaluate the changed `services` output with import-from-derivation disabled
+can evaluate the changed `bandit` output with import-from-derivation disabled
 and lock writes and updates forbidden:
 
 ```sh
-bash scripts/validate-flake.sh --host services
+bash scripts/validate-flake.sh --host bandit
 ```
 
 Evaluation does not verify live group bindings, direct-path exposure or client

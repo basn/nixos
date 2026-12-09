@@ -8,10 +8,10 @@ Immich, PinePods, Attic, rclone, and Nginx. Native Silo runs alongside Jellyfin;
 see the [rollout record and recovery runbook](../../docs/silo.md).
 Silo declares individual read-only binds for `movies`,
 `movies4k`, `tvshows`, `swemovies`, and `anime` from both local ZFS and Telia,
-and ties Silo's lifecycle to the existing `rclone.service`. Applying a media
-bind change closes Silo's public gate on restart; follow the
-[media update procedure](../../docs/silo.md#updating-the-media-binds) to
-restore public access after private verification and approval.
+and ties Silo's lifecycle to the existing `rclone.service`. After one-time
+[public enrollment](../../docs/silo.md#public-enrollment-and-maintenance-hold),
+Silo resumes public service automatically once it passes local readiness
+checks. Set a persistent hold before private media, auth, or restore work.
 
 ## Configured services
 
@@ -99,8 +99,8 @@ PinePods deployment, authentication, storage, and recovery requirements are
 documented in [`../../docs/pinepods.md`](../../docs/pinepods.md).
 Muxarr deployment, mount safeguards, authentication, and cautious initial setup
 are documented in [`../../docs/muxarr.md`](../../docs/muxarr.md).
-Sonarr and Radarr's existing native login and API endpoints are documented
-alongside the [Services ingress rollout](../../docs/sonarr-radarr.md).
+The [Sonarr and Radarr authentication trials](../../docs/sonarr-radarr.md#bandit-external-authentication-trials)
+document trusted direct UI access, existing native API endpoints, and rollback.
 
 ## rclone mount cleanup
 

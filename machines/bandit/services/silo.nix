@@ -27,6 +27,9 @@ let
   image = "ghcr.io/silo-server/silo-server@sha256:21a35fee3ec5cf54f7c006d11b8abb5bf7d5d291591a87f1ffe1768eaa21e362";
   masterKey = config.sops.secrets.silo-master-key.path;
   oidcSecret = config.sops.secrets.silo-oidc-client-secret.path;
+  publicReady = "/run/silo/public-ready";
+  clearPublicReady = "${pkgs.coreutils}/bin/rm -f -- ${publicReady}";
+  readiness = pkgs.writeShellScript "silo-readiness" (builtins.readFile ./silo-readiness.sh);
 in
 {
   # NixOS' default render mode may be 0666. Tighten this Intel device only.
@@ -95,6 +98,10 @@ in
     };
   };
 
+  # The release decision lives outside the application dataset and /run.
+  # Activation creates the directory, never the operator's release file.
+  systemd.tmpfiles.rules = [ "d /var/lib/silo-ingress 0755 root root -" ];
+
   systemd.services = {
     silo-network = {
       description = "Private Silo Podman bridge";
@@ -106,8 +113,31 @@ in
       '';
     };
 
+    silo-readiness = {
+      description = "Silo public ingress readiness";
+      after = [ "podman-silo.service" ];
+      bindsTo = [ "podman-silo.service" ];
+      partOf = [ "podman-silo.service" ];
+      path = [
+        pkgs.coreutils
+        pkgs.curl
+        pkgs.jq
+      ];
+      serviceConfig = {
+        ExecStart = "${readiness} http://127.0.0.1:8185 ${publicReady}";
+        ExecStopPost = clearPublicReady;
+        Restart = "on-failure";
+        RestartSec = "5s";
+        TimeoutStopSec = "10s";
+      };
+    };
+
     podman-silo = {
       requires = [ "silo-network.service" ];
+      wants = [ "silo-readiness.service" ];
+      # Retry a dependency-blocked Silo start when rclone starts again,
+      # without changing the existing rclone unit file.
+      wantedBy = [ "rclone.service" ];
       after = [
         "silo-network.service"
         "rclone.service"
@@ -130,13 +160,11 @@ in
         TimeoutStopSec = lib.mkForce "150s";
         RestartSec = "30s";
       };
-      preStop = lib.mkBefore ''
-        rm -f /run/silo/public-ready
-      '';
+      preStop = lib.mkBefore clearPublicReady;
       preStart = ''
         set -eu
-        # A previous readiness approval must never carry over to another start.
-        rm -f /run/silo/public-ready
+        # A previous readiness result must never carry over to another start.
+        ${clearPublicReady}
 
         fail() { echo "Silo startup blocked: $*" >&2; exit 1; }
 
