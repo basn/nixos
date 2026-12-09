@@ -99,6 +99,8 @@ PinePods deployment, authentication, storage, and recovery requirements are
 documented in [`../../docs/pinepods.md`](../../docs/pinepods.md).
 Muxarr deployment, mount safeguards, authentication, and cautious initial setup
 are documented in [`../../docs/muxarr.md`](../../docs/muxarr.md).
+Sonarr and Radarr's existing native login and API endpoints are documented
+alongside the [Services ingress rollout](../../docs/sonarr-radarr.md).
 
 ## rclone mount cleanup
 

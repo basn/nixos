@@ -83,7 +83,7 @@ let
       proxy_set_header Authorization $authentik_auth;
     '';
   };
-  authentikAuthStrictTypeType = {
+  authentikAuthStrictPreserveAuthorization = {
     extraConfig = ''
       auth_request /outpost.goauthentik.io/auth/nginx;
       error_page 401 = @goauthentik_proxy_signin;
@@ -267,8 +267,9 @@ in
       "sonarr.basn.se" = authentikConfig // {
         enableACME = true;
         forceSSL = true;
-        locations."/" = authentikAuth // {
+        locations."/" = authentikAuthStrictPreserveAuthorization // {
           proxyPass = "http://192.168.180.10:8989";
+          proxyWebsockets = true;
         };
       };
       "muxarr.basn.se" = authentikConfig // {
@@ -282,8 +283,9 @@ in
       "radarr.basn.se" = authentikConfig // {
         enableACME = true;
         forceSSL = true;
-        locations."/" = authentikAuth // {
+        locations."/" = authentikAuthStrictPreserveAuthorization // {
           proxyPass = "http://192.168.180.10:7878";
+          proxyWebsockets = true;
         };
       };
       "valetudo.basn.se" = authentikConfig // {
@@ -315,7 +317,7 @@ in
       "tube.basn.se" = authentikConfig // {
         enableACME = true;
         forceSSL = true;
-        locations."/" = authentikAuthStrictTypeType // {
+        locations."/" = authentikAuthStrictPreserveAuthorization // {
           proxyPass = "http://192.168.180.10:80";
           proxyWebsockets = true;
         };
