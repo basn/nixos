@@ -53,14 +53,16 @@ establish a future activation time.
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3353 Linux/amd64 child manifest**
-  `sha256:21a35fee3ec5cf54f7c006d11b8abb5bf7d5d291591a87f1ffe1768eaa21e362`.
-  The registry `build-3353` index digest was
-  `sha256:0ed75040a363e9cfc538259f076a4ffdf451fc41facac3cc1a8831c37b33389f`.
-  Both manifests and the image configuration were hash-verified on
-  2026-12-08; the latter reports `build-3353` and revision
-  [`b121178c303eccaae565829816175aa496e32009`](https://github.com/Silo-Server/silo-server/tree/b121178c303eccaae565829816175aa496e32009).
-   This is a pre-release build, not a GitHub stable release.
+  **build-3411 Linux/amd64 child manifest**
+  `sha256:e99b622d2903a532c40c03ca20ba889898b70c1ba2898cf5bedfb29a5400fa18`.
+  The registry `build-3411` index digest was
+  `sha256:1d72122b4bd8bd1aa7763d23d59084397197887fe10ae43d6dacba42e1be9493`.
+  On 2026-12-10 UTC, `build-3411` was the highest numbered build tag listed by
+  GHCR. The index, child manifest, and image configuration were hash-verified.
+  The configuration reports `linux/amd64`, `build-3411`, and revision
+  [`b01aef1f3230000785b9d319ab0b5713ff431815`](https://github.com/Silo-Server/silo-server/tree/b01aef1f3230000785b9d319ab0b5713ff431815).
+  This is an [upstream CI image](https://github.com/Silo-Server/silo-server/actions/runs/48557373947);
+  the registry verification applies to the repository pin only.
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
   `transcode → /tmp/silo-transcode`, and
@@ -197,10 +199,9 @@ invalidation flows must exist. Silo uses the trailing-slash issuer
 The [Silo deployment file](../machines/bandit/services/silo-oidc.yaml) requests
 the verified catalog release
 [`silo.auth.oidc` v0.3.0](https://github.com/Silo-Server/silo-plugin-auth-oidc/tree/v0.3.0).
-At the pinned server revision,
-[`ProvisionAuthBinding`](https://github.com/Silo-Server/silo-server/blob/b121178c303eccaae565829816175aa496e32009/internal/plugins/provision_document.go)
-sets `callback: stable`, and
-[the upstream callback test](https://github.com/Silo-Server/silo-server/blob/b121178c303eccaae565829816175aa496e32009/internal/apiv2/oauth_handshakes_test.go)
+The deployment file sets `callback: stable`. At the pinned server revision,
+[provisioning applies that callback mode](https://github.com/Silo-Server/silo-server/blob/b01aef1f3230000785b9d319ab0b5713ff431815/internal/plugins/provision_binding.go),
+and [the upstream callback test](https://github.com/Silo-Server/silo-server/blob/b01aef1f3230000785b9d319ab0b5713ff431815/internal/apiv2/oauth_handshakes_test.go)
 confirms the fixed v2 path. Do not register a wildcard, the installation-ID
 callback, a loopback callback, or a mobile URI. Silo redeems the code as the
 confidential client; verify native/browser flows before relying on them.
@@ -317,7 +318,7 @@ checker also logs the change between ready and waiting; use
    recovery. Keep at least one such account and do not link it to Authentik.
    Leave local password login enabled during OIDC validation. After proving
    recovery and OIDC, disable ordinary local password login if desired; the
-   pinned Silo's [break-glass route and local-login recovery CLI](https://github.com/Silo-Server/silo-server/blob/b121178c303eccaae565829816175aa496e32009/docs/architecture/external-sign-in.md)
+   pinned Silo's [break-glass route and local-login recovery CLI](https://github.com/Silo-Server/silo-server/blob/b01aef1f3230000785b9d319ab0b5713ff431815/docs/architecture/external-sign-in.md)
    remain available by privileged access.
 4. Verify the local and Telia library mounts and permissions, actual
    Intel-encoded playback, private direct-play and transcode behavior,
