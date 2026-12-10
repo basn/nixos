@@ -2,13 +2,13 @@
   description = "Basn flake for machines.";
   inputs = {
     nixpkgs = {
-      url = "github:nixos/nixpkgs?ref=nixos-26.11-small";
+      url = "https://channels.nixos.org/nixos-26.11-small/nixexprs.tar.zst";
     };
     nixpkgs-unstable = {
-      url = "github:nixos/nixpkgs?ref=nixos-unstable";
+      url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
     };
     nixpkgs-unstable-small = {
-      url = "github:nixos/nixpkgs?ref=nixos-unstable-small";
+      url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.zst";
     };
     sops_nix = {
       url = "github:Mic92/sops-nix";
