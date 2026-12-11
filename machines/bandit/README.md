@@ -60,7 +60,7 @@ and `192.168.180.10:6052`.
 
 ### Remote build receiver
 
-Device Builder 1.28.1 uses TCP 6055 for its Noise WebSocket peer link. Podman
+Device Builder 1.28.2 uses TCP 6055 for its Noise WebSocket peer link. Podman
 publishes it only at `192.168.180.10:6055`; this is not another dashboard
 port. The Build Server setting is enabled by default in the standalone image.
 Keep both ports on trusted networks, and approve pairing in Device Builder
