@@ -76,35 +76,42 @@ in
         "$schema" = "https://starship.rs/config-schema.json";
         command_timeout = 1500;
 
-        format = "[](fg:color_bg1)$os$username$hostname[ ](fg:color_bg1 bg:color_bg2)$directory[ ](fg:color_bg2 bg:color_bg3)$git_branch$git_status[ ](fg:color_bg3 bg:color_bg4)$c$dotnet$java$kotlin$nodejs[ ](fg:color_bg4 bg:color_bg5)$cmd_duration[ ](fg:color_bg5)\n$character";
+        format = builtins.concatStringsSep "" [
+          "[](fg:color_os)$os$username$hostname"
+          "[ ](fg:color_os bg:color_dir)$directory"
+          "[ ](fg:color_dir bg:color_git)$git_branch$git_status"
+          "[ ](fg:color_git bg:color_lang)$c$dotnet$java$kotlin$rust$nodejs$deno$python"
+          "[ ](fg:color_lang bg:color_time)$cmd_duration$time[](fg:color_time)"
+          "\n$character"
+        ];
 
         palette = "ccswe_dark";
 
         palettes.ccswe_dark = {
-          color_bg1 = "#336699";
-          color_bg2 = "#2f5783";
-          color_bg3 = "#294262";
-          color_bg4 = "#232f44";
-          color_bg5 = "#1d2230";
+          color_os = "#3b47d6";
+          color_dir = "#318bf7";
+          color_git = "#2fc6c8";
+          color_lang = "#bada4c";
+          color_time = "#ffcf03";
 
-          color_blue = "#769ff0";
-          color_gray = "#999999";
+          color_ink = "#1d2230";
+          color_git_status = "#741e25";
           color_red = "#eb4d28";
           color_white = "#f2f2f2";
         };
 
         character = {
           error_symbol = "[❯](bold color_red)";
-          success_symbol = "[❯](bold color_blue)";
+          success_symbol = "[❯](bold green)";
         };
 
         cmd_duration = {
-          format = "[$duration](bg:color_bg5 fg:color_gray)";
+          format = "[$duration ](bg:color_time fg:color_ink)";
           min_time = 500;
         };
 
         directory = {
-          style = "bg:color_bg2 fg:color_white";
+          style = "bg:color_dir fg:color_ink";
           format = "[$path]($style)";
           truncation_length = 3;
           truncation_symbol = "…/";
@@ -118,7 +125,7 @@ in
 
         git_branch = {
           symbol = "";
-          style = "bg:color_bg3 fg:color_blue";
+          style = "bg:color_git fg:color_ink";
           format = "[$symbol $branch]($style)";
         };
 
@@ -128,19 +135,19 @@ in
           deleted = "";
           diverged = "⇕⇡\${ahead_count}⇣\${behind_count}";
           format = "[( $all_status$ahead_behind)]($style)";
-          style = "bold bg:color_bg3 fg:color_red";
+          style = "bold bg:color_git fg:color_git_status";
         };
 
         hostname = {
           format = "[@$hostname]($style)";
           ssh_only = false;
           ssh_symbol = " ";
-          style = "bg:color_bg1 fg:color_white";
+          style = "bg:color_os fg:color_white";
         };
 
         os = {
           format = "[$symbol]($style)";
-          style = "bg:color_bg1 fg:color_white";
+          style = "bg:color_os fg:color_white";
           disabled = false;
           symbols = {
             Alpaquita = " ";
@@ -193,38 +200,63 @@ in
           disabled = false;
           format = "[$user]($style)";
           show_always = true;
-          style_root = "bg:color_bg1 fg:color_red";
-          style_user = "bg:color_bg1 fg:color_white";
+          style_root = "bg:color_os fg:color_red";
+          style_user = "bg:color_os fg:color_white";
         };
 
         c = {
           format = "[$symbol]($style)";
-          style = "bg:color_bg4 fg:#6295CB";
+          style = "bg:color_lang fg:color_ink";
           symbol = " ";
         };
 
         dotnet = {
           format = "[$symbol]($style)";
-          style = "bg:color_bg4 fg:#1180C3";
+          style = "bg:color_lang fg:color_ink";
           symbol = " ";
         };
 
         java = {
           format = "[$symbol]($style)";
-          style = "bg:color_bg4 fg:#F7901E";
+          style = "bg:color_lang fg:color_ink";
           symbol = " ";
         };
 
         kotlin = {
           format = "[$symbol]($style)";
-          style = "bg:color_bg4 fg:#C017E4";
+          style = "bg:color_lang fg:color_ink";
           symbol = " ";
         };
 
+        rust = {
+          format = "[$symbol($version )]($style)";
+          style = "bg:color_lang fg:color_ink";
+          symbol = " ";
+        };
+
         nodejs = {
-          format = "[$symbol($version)]($style)";
-          style = "bg:color_bg4 fg:#5FA04E";
+          format = "[$symbol($version )]($style)";
+          style = "bg:color_lang fg:color_ink";
           symbol = " ";
+        };
+
+        deno = {
+          format = "[$symbol($version )]($style)";
+          style = "bg:color_lang fg:color_ink";
+          symbol = " ";
+        };
+
+        python = {
+          format = "[$symbol($version )(\\($virtualenv\\) )]($style)";
+          style = "bg:color_lang fg:color_ink";
+          symbol = " ";
+        };
+
+        time = {
+          disabled = false;
+          format = "[$time]($style)";
+          style = "bg:color_time fg:color_ink";
+          time_format = "%R";
         };
       };
     };
