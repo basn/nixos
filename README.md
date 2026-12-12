@@ -14,10 +14,10 @@ Hosts importing `hjem/default.nix` share the Codex Fish helper and OpenCode
 configuration files from `hjem/tooling.nix`. The OpenCode package, helper
 commands, and SOPS-backed MCP environment remain host-specific; currently only
 battlestation provides that system setup and its credentials. The shared
-OpenCode configuration uses `astra-orchestrator` to delegate implementation to
-`sol-coder` and repository research to `explore`.
-The orchestrator uses `openai/gpt-6.2-astra` and the coder uses
-`openai/gpt-6.2-sol`, [available in API and Codex](https://openai.com/index/introducing-gpt-6-2-astra-sol/).
+OpenCode configuration on laptop and battlestation uses `astra-orchestrator` to
+delegate implementation to `sol-coder` and repository research to `explore`.
+The orchestrator uses `openai/gpt-6.3-astra` and the coder uses
+`openai/gpt-6.2-sol`.
 Both IDs are explicitly registered under `providers.openai.models` because the
 OpenCode catalog may lag releases. No capabilities or limits are guessed:
 [OpenCode's custom-model defaults](https://opencode.ai/docs/models#aliases)

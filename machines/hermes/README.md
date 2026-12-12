@@ -219,12 +219,12 @@ their identity or recreating them requires separate operational approval.
 
 ## Model routing
 
-The main route is `openai-codex:gpt-6.2-astra`. Unnamed delegated children inherit the
-parent's actual route because `delegation.provider`, `delegation.model`, and the
-endpoint override fields remain unset; the existing delegation concurrency,
-depth, and orchestrator settings are unchanged. Review, background review, and
-planning likewise inherit the active main route. The default MoA preset keeps
-its own cloud routes.
+The main route is `openai-codex:gpt-6.3-astra`, shared by the default and desktop
+profiles. Unnamed delegated children inherit the parent's actual route because
+`delegation.provider`, `delegation.model`, and the endpoint override fields
+remain unset; the existing delegation concurrency, depth, and orchestrator
+settings are unchanged. Review, background review, and planning likewise inherit
+the active main route. The default MoA preset keeps its own cloud routes.
 
 ### Silicon Valley team
 

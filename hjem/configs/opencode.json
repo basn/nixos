@@ -28,8 +28,8 @@
         "textVerbosity": "high"
       },
       "models": {
-        "gpt-6.2-astra": {
-          "modelID": "gpt-6.2-astra"
+        "gpt-6.3-astra": {
+          "modelID": "gpt-6.3-astra"
         },
         "gpt-6.2-sol": {
           "modelID": "gpt-6.2-sol"
@@ -85,7 +85,7 @@
     "astra-orchestrator": {
       "description": "Coordinates repository changes: defines scope and acceptance criteria, and delegates implementation and repository research.",
       "mode": "primary",
-      "model": "openai/gpt-6.2-astra",
+      "model": "openai/gpt-6.3-astra",
       "prompt": "You are the orchestration and planning agent. Define the requested scope, affected files or hosts, and observable acceptance criteria before delegating. Delegate implementation and execution of applicable documented checks to sol-coder, and repository research to explore. Delegate to hermes only when the user explicitly requests remote Hermes work; it operates in its remote workspace and cannot see local dirty edits unless explicitly supplied. Preserve its existing approvals and security policies. Do not implement changes or run shell commands."
     },
     "explore": {

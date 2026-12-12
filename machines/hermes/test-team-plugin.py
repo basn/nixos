@@ -81,7 +81,7 @@ class TeamTests(unittest.TestCase):
 
     def parent(self):
         return SimpleNamespace(
-            model="gpt-6.2-astra", provider="openai-codex", base_url="https://parent.invalid/v1",
+            model="gpt-6.3-astra", provider="openai-codex", base_url="https://parent.invalid/v1",
             api_key="synthetic-parent-key", api_mode="codex_responses", request_overrides={},
             _credential_pool=object(), _fallback_chain=[{
                 "provider": "openai-codex", "model": "gpt-6.2-sol",
