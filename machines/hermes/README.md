@@ -133,10 +133,12 @@ The API image version is published
 [from `main`](https://github.com/firecrawl/firecrawl/blob/30af12cd58ee342c68e839c7ed21b1a1e9e9600e/.github/workflows/deploy-image.yml)
 independently of the [v2.11.0 GitHub release](https://github.com/firecrawl/firecrawl/releases/tag/v2.11.0).
 
-Redis `8.12.0-alpine`, NuQ PostgreSQL `sha-a7a63b4bfabf` (PostgreSQL 17.11),
-and RabbitMQ `3-management` retain their existing pins. The PostgreSQL queue
-backend, storage, secrets, networking, resource limits, and Hermes client
-configuration are unchanged.
+Redis is pinned to
+`docker.io/library/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2`.
+The Docker Hub OCI index includes `linux/amd64` and `linux/arm64`.
+NuQ PostgreSQL `sha-a7a63b4bfabf` (PostgreSQL 17.11) and RabbitMQ `3-management`
+retain their existing pins. The PostgreSQL queue backend, storage, secrets,
+networking, resource limits, and Hermes client configuration are unchanged.
 The [API harness](https://github.com/firecrawl/firecrawl/blob/30af12cd58ee342c68e839c7ed21b1a1e9e9600e/apps/api/src/harness.ts)
 starts a dedicated extract worker only if its role is installed. Hermes's
 `web_extract` calls Firecrawl's scrape endpoint, not its extract endpoint.

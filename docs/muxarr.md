@@ -1,12 +1,10 @@
 # Muxarr
 
-Muxarr 0.9.20 is configured on `bandit` as a rootful Podman container. The image
+Muxarr 0.9.23 is configured on `bandit` as a rootful Podman container. The image
 in [`machines/bandit/services/muxarr.nix`](../machines/bandit/services/muxarr.nix) is
-`ghcr.io/kirovair/muxarr:0.9.20@sha256:e964b6e0f66369b98f58fbc16649fb70e31f2c6f2867cb61575c58fcf4ed1040`.
-On 2026-12-03, GitHub listed 0.9.20 as a stable release and GHCR's reported
-digest matched a locally calculated SHA-256 of the tagged OCI index. The index
-includes linux/amd64 and linux/arm64; the amd64 image's revision label matches
-the release commit `d3038b56829f136620f0e300c37b4764823b98f1`.
+`ghcr.io/kirovair/muxarr:0.9.23@sha256:1700ddd1a16f57b3d9129a2879f8620db14ada101d3f56fc53dc8633f8663326`.
+The digest reported by GHCR matches the SHA-256 of the tagged OCI index, which
+includes `linux/amd64` and `linux/arm64`.
 
 ## Upgrading from 0.9.14 to 0.9.20
 
