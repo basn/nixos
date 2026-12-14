@@ -1,7 +1,7 @@
 # PinePods
 
 PinePods 0.9.2 is configured on `bandit` as three rootful Podman containers: PinePods,
-PostgreSQL 18.7, and non-persistent Valkey 8.1.12. The images are version and
+PostgreSQL 18.7, and non-persistent Valkey 8.1.13. The images are version and
 multi-architecture manifest digest pinned in
 `machines/bandit/services/pinepods.nix`. PostgreSQL and Valkey are on the
 private `pinepods` Podman network and publish no host ports.
@@ -10,11 +10,9 @@ The PostgreSQL 18.7-alpine pin was verified on 2026-11-15 against the official
 [PostgreSQL](https://hub.docker.com/_/postgres) Docker Hub registry: the index
 digest matches a locally calculated SHA-256 and includes a verified linux/amd64
 manifest/configuration. The Alpine variant, PGDATA and UID/GID remain unchanged.
-The Valkey 8.1.12-alpine pin was verified on 2026-11-19 against the official
+The Valkey 8.1.13-alpine pin was verified on 2026-12-14 against the official
 [Valkey](https://hub.docker.com/r/valkey/valkey) Docker Hub repository: the index
-digest matches a locally calculated SHA-256 and includes linux/amd64 for Bandit.
-The [8.1.12 release](https://github.com/valkey-io/valkey/releases/tag/8.1.12)
-fixes CVE-2026-130822 and includes other crash and correctness fixes.
+and its linux/amd64 manifest both match locally calculated SHA-256 digests.
 PinePods 0.9.2 was confirmed as the latest stable GitHub release on 2026-11-05,
 and its tag was verified against Docker Hub's registry manifest endpoint. The
 returned digest matched a locally calculated SHA-256 of the multi-architecture

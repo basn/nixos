@@ -21,6 +21,11 @@ See [Hermes API details](../hermes/README.md#opencode-api).
   and the network optimizer.
 - Prometheus/Grafana monitoring, ZnapZend, OpenSSH, ZFS auto-scrub, and TRIM.
 
+[`services/monitoring.nix`](services/monitoring.nix) temporarily backports
+Grafana 13.3.3 from [nixpkgs PR #600760](https://github.com/NixOS/nixpkgs/pull/600760)
+while the locked package is 13.3.2. Remove the override when the locked
+nixpkgs supplies Grafana 13.3.3 or later.
+
 Vikunja deployment prerequisites, authentication policy, backup, and restore
 procedures are documented in [`../../docs/vikunja.md`](../../docs/vikunja.md).
 The PinePods public ingress and declarative Authentik application are documented

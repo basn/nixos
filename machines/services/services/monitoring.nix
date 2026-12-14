@@ -308,6 +308,27 @@ in
 
     grafana = {
       enable = true;
+      # Backport https://github.com/NixOS/nixpkgs/pull/600760.
+      # Remove once the locked nixpkgs supplies Grafana 13.3.3 or later.
+      package =
+        if pkgs.grafana.version == "13.3.2" then
+          pkgs.grafana.overrideAttrs (
+            finalAttrs: _: {
+              version = "13.3.3";
+              src = pkgs.fetchFromGitHub {
+                owner = "grafana";
+                repo = "grafana";
+                rev = "v${finalAttrs.version}";
+                hash = "sha256-VJczWGY+6bxnzdLO6r2ifZqzZCBarwUZQseZWq4+pk0=";
+              };
+              offlineCache = pkgs.buildPackages.yarn-berry_4-fetcher.fetchYarnBerryDeps {
+                inherit (finalAttrs) src missingHashes;
+                hash = "sha256-BONjdYEMqnywExr84Cp4j2lnFG7DILropD1cl0+OUuA=";
+              };
+            }
+          )
+        else
+          pkgs.grafana;
       settings = {
         server = {
           http_addr = "127.0.0.1";
