@@ -38,6 +38,17 @@ authorization rules in `AGENTS.md` still apply; tool access is not deployment
 authority. This is not a sandbox: shell runs with the user's authority.
 Built-in formatters are enabled when available; no formatter is installed here.
 
+On laptop and battlestation, select **Skynet / Qwen4 35B A3B**
+(`skynet/qwen4-35b-a3b`) in `/models` for the current session, or pass
+`--model skynet/qwen4-35b-a3b` to `opencode run`. Skynet requires a valid
+`SKYNET_API_KEY` in the OpenCode server environment and a source IP on the
+[Skynet ingress allowlist](machines/skynet/inference.nix).
+On battlestation, [`oc --standalone`](machines/battlestation/README.md#skynet-provider)
+loads the shared SOPS key into a private OpenCode server.
+Laptop has no `oc` wrapper or SOPS environment for OpenCode: supply the key
+securely to its server environment, or launch `opencode --standalone` from a
+shell where it is already exported. Keep the key out of the JSON and Nix store.
+
 Hjem also manages `~/.config/opencode/cli.json` from
 `hjem/configs/opencode-cli.json`, preserving the inspected battlestation
 preferences (word-wrapped unified diffs, automatic sidebar, hidden

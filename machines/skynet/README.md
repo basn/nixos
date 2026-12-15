@@ -11,6 +11,10 @@ single concurrent sequence. The Qwen4 parser supports OpenAI-compatible
 `tool_choice: "auto"` on `/v1/chat/completions`, including streaming. vLLM
 returns structured calls for the client to handle; Skynet does not execute them.
 
+[`secrets/inference.yaml`](secrets/inference.yaml) holds only `VLLM_API_KEY`.
+It is shared with [battlestation's OpenCode wrapper](../battlestation/README.md#skynet-provider).
+Keep this file single-purpose: every recipient can decrypt all keys in it.
+
 The offline container uses unquantized BF16 weights, TP2 on both H100 NVLs,
 the Python frontend, pinned-host Engram offload (the image default), NVFP4 KV
 cache, an FP8 indexer cache, 0.88 GPU memory utilization, and a 300 GiB memory

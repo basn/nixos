@@ -18,6 +18,7 @@ creation_rules:
       - age:
         - *basn
         - *server_skynet
+        - *ws_battlestation
   - path_regex: ^machines/battlestation/secrets/[^/]+\.(yaml|json|env|ini|conf)$
     key_groups:
       - age:

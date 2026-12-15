@@ -53,6 +53,28 @@
           }
         }
       }
+    },
+    "skynet": {
+      "name": "Skynet",
+      "env": ["SKYNET_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://skynet.basn.se/v1"
+      },
+      "models": {
+        "qwen4-35b-a3b": {
+          "name": "Qwen4 35B A3B",
+          "modelID": "Qwen/Qwen4-35B-A3B",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 262144
+          }
+        }
+      }
     }
   },
   "agents": {

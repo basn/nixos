@@ -34,9 +34,15 @@ let
   '';
 
   opencodeWithMcpEnv = pkgs.writeShellScriptBin "oc" ''
+    set +x
     set -a
     . ${config.sops.secrets.opencode-mcp-env.path}
     set +a
+    if skynet_api_key="$(${pkgs.coreutils}/bin/cat -- "${config.sops.secrets.opencode-skynet-api-key.path}" 2>/dev/null)" &&
+      [ -n "$skynet_api_key" ]; then
+      export SKYNET_API_KEY="$skynet_api_key"
+    fi
+    unset skynet_api_key
     exec ${pkgs.opencode}/bin/opencode "$@"
   '';
 in
@@ -45,6 +51,14 @@ in
     defaultSopsFile = ./secrets/opencode-mcp.env;
     secrets.opencode-mcp-env = {
       format = "dotenv";
+      owner = "basn";
+      group = "users";
+      mode = "0400";
+    };
+    secrets.opencode-skynet-api-key = {
+      sopsFile = ../skynet/secrets/inference.yaml;
+      format = "yaml";
+      key = "VLLM_API_KEY";
       owner = "basn";
       group = "users";
       mode = "0400";

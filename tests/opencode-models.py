@@ -22,6 +22,33 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(config["model"], "openai/gpt-6.1-terra")
         self.assertEqual(config["small_model"], "openai/gpt-6-luna")
 
+    def test_skynet_provider(self):
+        config = json.loads((ROOT / "hjem/configs/opencode.json").read_text())
+        provider = config["providers"]["skynet"]
+        self.assertEqual(provider["name"], "Skynet")
+        self.assertEqual(provider["env"], ["SKYNET_API_KEY"])
+        self.assertEqual(provider["package"], "@opencode/ai/providers/openai-compatible")
+        self.assertEqual(provider["settings"], {"baseURL": "https://skynet.basn.se/v1"})
+        model = provider["models"]["qwen4-35b-a3b"]
+        self.assertEqual(model["name"], "Qwen4 35B A3B")
+        self.assertEqual(model["modelID"], "Qwen/Qwen4-35B-A3B")
+        self.assertEqual(
+            model["capabilities"], {"tools": True, "input": ["text"], "output": ["text"]}
+        )
+        self.assertEqual(model["limit"], {"context": 262144})
+
+    def test_battlestation_uses_shared_skynet_secret(self):
+        text = (ROOT / "machines/battlestation/opencode.nix").read_text()
+        self.assertRegex(
+            text,
+            r'secrets\.opencode-skynet-api-key = \{\s*'
+            r'sopsFile = \.\./skynet/secrets/inference\.yaml;\s*'
+            r'format = "yaml";\s*key = "VLLM_API_KEY";\s*'
+            r'owner = "basn";\s*group = "users";\s*mode = "0400";\s*\};',
+        )
+        self.assertIn("${config.sops.secrets.opencode-skynet-api-key.path}", text)
+        self.assertIn('export SKYNET_API_KEY="$skynet_api_key"', text)
+
     def test_hermes_codex_routes(self):
         text = (ROOT / "machines/hermes/configuration.nix").read_text()
         self.assertRegex(

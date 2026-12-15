@@ -41,6 +41,14 @@ Laptop receives the shared JSON but has no corresponding SOPS environment or
 `HERMES_API_KEY` into its OpenCode server environment (or an authorized provider
 connection); do not copy it into the JSON or the Nix store.
 
+## Skynet provider
+
+After activation, `oc` reads `VLLM_API_KEY` from the runtime secret shared with
+[Skynet](../skynet/secrets/inference.yaml) and exports it as `SKYNET_API_KEY`.
+Run `oc --standalone` so the private OpenCode server inherits the key, then select
+**Skynet / Qwen4 35B A3B** in `/models`. The source IP must be on the
+[Skynet ingress allowlist](../skynet/inference.nix).
+
 ## Configured services
 
 Umbriel defaults to dwindle with nine fixed workspaces numbered `1`–`9` on each
