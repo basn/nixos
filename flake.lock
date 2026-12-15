@@ -347,11 +347,11 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1797145849,
-        "narHash": "sha256-uwd6I8MvvfeJkV25SmemOYOtvr/hP6MgiF80Zs6dubg=",
+        "lastModified": 1797232957,
+        "narHash": "sha256-aVvBHSNFqc5Ggk5usLnYr8c6/yUx3BW1ckhZNSoGUcs=",
         "owner": "xddxdd",
         "repo": "nix-cachyos-kernel",
-        "rev": "6ee6809bdeb4bd0d6692c2f5cbb33f4846528edf",
+        "rev": "bd6bee82c917133a4992ed83e11306806a46a274",
         "type": "github"
       },
       "original": {
@@ -421,11 +421,11 @@
     },
     "nixpkgs-unstable-small": {
       "locked": {
-        "lastModified": 1797137199,
-        "narHash": "sha256-JJ/jXx0s3p2i5Ab7N+JqY6HLX+zREbRn31MQoQ0uviU=",
-        "rev": "42119f4a80cf6c17bfbc47da81c7ca3c960ae939",
+        "lastModified": 1797286804,
+        "narHash": "sha256-649p6jn+SSV3/eW5BFQAZxelBILHIA2ncAiu1ZDQ2Fk=",
+        "rev": "63df4301d94b939a851131ba574e2b2a37494f38",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/unstable-small/nixos-27.05pre1141813.42119f4a80cf/nixexprs.tar.zst"
+        "url": "https://releases.nixos.org/nixos/unstable-small/nixos-27.05pre1142876.63df4301d94b/nixexprs.tar.zst"
       },
       "original": {
         "type": "tarball",
@@ -460,11 +460,11 @@
     },
     "nixpkgs_4": {
       "locked": {
-        "lastModified": 1797079148,
-        "narHash": "sha256-jDbozjjh6AYtBab0T/fz8mNDbT4oPb7V1wz3XIaxtk4=",
+        "lastModified": 1797167217,
+        "narHash": "sha256-SLqFLjIXIVGZqYQIufJX9RZ37xT6YQOW2HhmAkyE2RE=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "dbaa3cd017689b25b77c33159b6bed67818c92d3",
+        "rev": "3584e7fe41e00d8de92772dde2fd18ea69eb3696",
         "type": "github"
       },
       "original": {
@@ -476,11 +476,11 @@
     },
     "nixpkgs_5": {
       "locked": {
-        "lastModified": 1797058988,
-        "narHash": "sha256-tk6FGGwTkZQ04AKby4gBCJU0VAuq8Ry8GefvHtR4560=",
-        "rev": "4af3e4de5036a74747709c0fe3fd20b5a202faf6",
+        "lastModified": 1797277579,
+        "narHash": "sha256-G/Of9j356/A132dcFJqMqIZ4YF16FXbt1hFmrlttVd0=",
+        "rev": "abef85924e9abe4de326ba8574e6aefaa791aae9",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/26.11-small/nixos-26.11.2233.4af3e4de5036/nixexprs.tar.zst"
+        "url": "https://releases.nixos.org/nixos/26.11-small/nixos-26.11.2598.abef85924e9a/nixexprs.tar.zst"
       },
       "original": {
         "type": "tarball",
