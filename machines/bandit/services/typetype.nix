@@ -229,37 +229,21 @@ in
   };
 
   systemd.services.typetype-garage-init = {
-    description = "Provision TypeType download storage";
+    description = "Verify TypeType download storage";
     requiredBy = [ "podman-typetype-downloader.service" ];
     requires = [ "podman-typetype-garage.service" ];
     after = [ "podman-typetype-garage.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      TimeoutStartSec = "90s";
     };
     path = [
       config.virtualisation.podman.package
-      pkgs.gnugrep
+      pkgs.coreutils
     ];
     script = ''
-      set -a
-      . ${typetypeSecrets}
-      set +a
-      g() { podman exec typetype-garage /garage -c /etc/garage.toml "$@"; }
-      until node_id=$(g node id | head -n1 | cut -d@ -f1); do
-        sleep 1
-      done
-      if ! g layout show | grep -Eiq 'version:?[[:space:]]+[0-9]+'; then
-        g layout assign -z dc1 -c 50GB "$node_id"
-        g layout apply --version 1
-      fi
-      g bucket info typetype-downloads || g bucket create typetype-downloads
-      if ! g key info "$DOWNLOADER_S3_ACCESS_KEY" >/dev/null 2>&1; then
-        g key import --yes -n typetype-downloader \
-          "$DOWNLOADER_S3_ACCESS_KEY" "$DOWNLOADER_S3_SECRET_KEY"
-      fi
-      g bucket allow --read --write --owner \
-        --key "$DOWNLOADER_S3_ACCESS_KEY" typetype-downloads
+      exec ${pkgs.bash}/bin/bash ${./typetype-garage-verify.sh} ${typetypeSecrets}
     '';
   };
 

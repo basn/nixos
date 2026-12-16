@@ -38,7 +38,49 @@ The release changes YouTube playback and the download flow. Before an
 authorized rollout, follow the [rollout gates](#typetype-rollout-gates).
 Afterward, verify that all four component version endpoints report 1.22.0
 and test authenticated playback, seek/resume, and download completion through
-the public endpoint. The pin update has not been deployed or tested at runtime.
+the public endpoint.
+
+### Garage readiness on Bandit
+
+`typetype-garage-init.service` waits for Garage's `layout show` RPC. The old
+`node id` check read local metadata and could pass before the listener was ready,
+blocking the downloader, server, and web at boot. The check allows up to 20
+attempts with a two-second timeout per RPC; the declarative unit also sets a
+90-second start deadline.
+It requires an applied layout and the existing `typetype-downloads` bucket with
+read, write, and owner permission for the downloader key. It reports verification
+errors without printing Garage output or credentials and never creates or
+modifies layout, buckets, keys, or grants. An empty or incomplete restore needs
+operator intervention before TypeType starts.
+
+On 2026-12-16 a TypeType-only recovery on Bandit generation 94 started all seven
+containers. The loopback root and all five version endpoints returned HTTP 200,
+all version endpoints reported 1.22.0, and public unauthenticated HTTPS
+redirected to login. Authenticated playback and download completion were not retested.
+
+The initial runtime override was replaced with a persistent, additive
+`ExecStartPre` drop-in. It runs the read-only verifier before the legacy
+initializer only when the generated unit fragment matches the one from
+generation 94. The legacy `ExecStart` is unchanged and still runs its normal
+commands after verification, including reapplying the existing grant. A
+generation with the declarative verifier has a different fragment, so the
+drop-in succeeds without running a duplicate verifier or replacing that unit's
+`ExecStart`. The persistent drop-in was loaded without restarting TypeType;
+the next boot was not exercised.
+
+Once the declarative fix is active and the legacy generation no longer needs
+boot protection for rollback, remove only these files and reload systemd:
+
+```sh
+sudo -n rm -- /etc/systemd/system.control/typetype-garage-init.service.d/90-typetype-garage-readiness.conf \
+  /var/lib/typetype-garage-verify/verify.sh
+sudo -n rmdir -- /etc/systemd/system.control/typetype-garage-init.service.d \
+  /var/lib/typetype-garage-verify
+sudo -n systemctl daemon-reload
+```
+
+Check `podman-typetype.service` and the loopback version endpoints after
+activating the declarative fix.
 
 ### Historical repository update — TypeType 1.21.0
 
@@ -204,6 +246,7 @@ or explicitly accept that loss before rollback. Never run both writer sets.
 
 ```sh
 bash machines/bandit/services/typetype-storage-guard-test.sh machines/bandit/services/typetype-storage-guard.sh
+bash machines/bandit/services/typetype-garage-verify-test.sh machines/bandit/services/typetype-garage-verify.sh
 nix build .#nixosConfigurations.bandit.config.system.build.typetypeStorageGuardTest --no-link --no-update-lock-file
 nix build .#nixosConfigurations.bandit.config.system.build.typetypeDownloaderEnvTest --no-link --no-update-lock-file
 nixfmt --check machines/bandit/configuration.nix machines/bandit/sops.nix machines/bandit/services/typetype.nix machines/bandit/services/nginx.nix machines/services/configuration.nix machines/services/sops.nix machines/services/services/nginx.nix
