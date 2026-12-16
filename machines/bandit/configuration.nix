@@ -217,7 +217,7 @@
     ];
   };
   virtualisation.oci-containers.containers.esphome = {
-    image = "ghcr.io/esphome/esphome:2026.11.3@sha256:8a5dce607bbb74329710d272a093a77f4259cd5c57a072e59241f1239454f58f";
+    image = "ghcr.io/esphome/esphome:2026.12.0@sha256:d44877f4c99d11ab34546d2b101e78b76a3e8c583fed2de17ea673edffaaf5ec";
     autoStart = true;
     ports = [
       "127.0.0.1:6052:6052"
