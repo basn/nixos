@@ -28,7 +28,10 @@
           orca-slicer
           virt-manager
           libvirt
-          inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.desktop
+          (import ../machines/hermes/package.nix {
+            inherit inputs;
+            inherit (pkgs.stdenv.hostPlatform) system;
+          }).hermesDesktop
         ];
         clobberFiles = true;
       };

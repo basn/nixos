@@ -1,231 +1,389 @@
-diff --git a/tools/process_registry_env_log.py b/tools/process_registry_env_log.py
---- a/tools/process_registry_env_log.py
-+++ b/tools/process_registry_env_log.py
-@@ -1,4 +1,7 @@
+diff --git a/terminal_backends/process_registry.py b/terminal_backends/process_registry.py
+index 5b4d64d..ef2e2cf 100644
+--- a/terminal_backends/process_registry.py
++++ b/terminal_backends/process_registry.py
+@@ -41,7 +41,8 @@ from terminal_backends.process_registry_ownership import ProcessOwnershipMixin
+ from terminal_backends.process_registry_termination import ProcessTerminationMixin
+ from terminal_backends.process_registry_results import load_completed_results, output_tail, save_completed_result
+ from terminal_backends.process_registry_env_log import (
+-    fallback_exit_code, log_delta_command, parse_log_delta_reply, unreachable_tick)
++    fallback_exit_code, final_log_snapshot_command, log_delta_command, parse_final_log_snapshot,
++    parse_log_delta_reply, unreachable_tick)
+ from terminal_backends.process_registry_wsl import _is_wsl_launcher_command
+ from terminal_backends.process_registry_wait import ProcessLingerMixin, max_wait_timeout
+ from tools.process_registry_stdin import send_pty_eof, write_pty
+@@ -1010,8 +1011,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
+     def _env_poller_loop(self, session: ProcessSession, env: Any, log_path: str, pid_path: str, exit_path: str):
+         """Background thread: poll a sandbox log file for non-local backends.
+
+-        One ``execute()`` per tick: the read command also reports the process
+-        status (see ``log_delta_command``). Sandboxes rate-limit exec starts."""
++        One ``execute()`` per normal running tick; after observing exit, verify
++        one final byte snapshot before publishing completion."""
+         q = shlex.quote
+         prev_output_bytes = 0  # byte offset already read from the log (bytes, not chars: the shell counts bytes)
+         while not session.exited:
+@@ -1022,27 +1023,31 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
+                 if unreachable_tick(env, result, session):  # the poll never reached the process: not an exit
+                     continue
+                 reply = parse_log_delta_reply(result.get("output", ""))
+-                delta = reply.delta if reply else ""
++                exit_code = reply.exit_code if reply else fallback_exit_code(env, q(pid_path), q(exit_path))
++                if exit_code is not None:
++                    if session.exited:
++                        return
++                    result = env.execute(
++                        final_log_snapshot_command(q(log_path), prev_output_bytes), cwd="/", timeout=10,
++                    )
++                    if result.get("returncode", 0):
++                        raise ValueError("Final sandbox log snapshot failed")
++                    reply = parse_final_log_snapshot(result.get("output", ""), prev_output_bytes, exit_code)
++
+                 if reply:
+-                    if reply.offset < prev_output_bytes:  # log rotated/truncated: what we hold no longer lines up
+-                        with session._lock:
+-                            if session.exited:
+-                                return
+-                            session.output_buffer = ""
+-                            session._scrubber.flush()  # with any value prefix held back from the old log
+-                    prev_output_bytes = reply.size
+-                if delta:
+-                    # A kill that landed after this fetch already published its output
+-                    # snapshot: leave the output as the kill reported it (as the PTY reader does).
+                     with session._lock:
+                         if session.exited:
+                             return
+-                        session._append_locked(delta)
+-                    self._check_watch_patterns(session, delta)
+-                    self._emit_output(session, delta)
++                        if reply.offset < prev_output_bytes:
++                            session.output_buffer = ""
++                            session._scrubber.flush()  # with any value prefix held back from the old log
++                        if reply.delta:
++                            session._append_locked(reply.delta)
++                    prev_output_bytes = reply.size
++                    if reply.delta:
++                        self._check_watch_patterns(session, reply.delta)
++                        self._emit_output(session, reply.delta)
+
+-                # Unreadable reply: separate liveness and exit-code reads, as before the combined read.
+-                exit_code = reply.exit_code if reply else fallback_exit_code(env, q(pid_path), q(exit_path))
+                 if exit_code is not None:
+                     self._finish_exited(session, exit_code)
+                     return
+diff --git a/terminal_backends/process_registry_env_log.py b/terminal_backends/process_registry_env_log.py
+index 4649a94..1927aab 100644
+--- a/terminal_backends/process_registry_env_log.py
++++ b/terminal_backends/process_registry_env_log.py
+@@ -1,10 +1,13 @@
  """Incremental sandbox log reads for ProcessRegistry's non-local poller."""
-+
-+
-+FINAL_LOG_SNAPSHOT_PREFIX = "HERMES_FINAL_LOG_V1"
+
++import base64
++import binascii
+ import re
+ import time
+ from typing import Any, NamedTuple
+
+ _HEADER = re.compile(r"([0-9]{1,20}) ([0-9]{1,20}) (?:(run)|exit:([0-9]{0,9}))")
++_FINAL_HEADER = re.compile(r"HERMES_FINAL_LOG_V1 ([0-9]{1,20}) ([0-9]{1,20}) ([0-9]{1,20})")
 
 
- def log_delta_command(quoted_log_path: str, offset: int) -> str:
-@@ -32,3 +35,22 @@
+ class LogDelta(NamedTuple):
+@@ -17,6 +20,14 @@ class LogDelta(NamedTuple):
+     delta: str
+
+
++def _process_is_running(quoted_pid_path: str) -> str:
++    # Some shells treat an empty PID as PID 0, i.e. the caller's process group.
++    return (
++        f'P=$(cat {quoted_pid_path} 2>/dev/null); case "$P" in '
++        "''|0*|*[!0-9]*) false;; *) kill -0 \"$P\" 2>/dev/null;; esac"
++    )
++
++
+ def log_delta_command(quoted_log_path: str, offset: int, quoted_pid_path: str, quoted_exit_path: str) -> str:
+     """Shell command that reads only the log bytes written since ``offset``
+     (``cat``-ing the whole file every poll re-sends all output over docker/SSH)
+@@ -29,9 +40,8 @@ def log_delta_command(quoted_log_path: str, offset: int, quoted_pid_path: str, q
+     is missing or unreadable). It sits in the header line, ahead of the delta, so
+     log content cannot forge it.
+
+-    The status is taken BEFORE the size: the wrapper shell writes the exit file
+-    only after the command it wraps has returned, so once the wrapper is gone its
+-    output is in the log, and the delta in that reply is the last of it.
++    On exit, return only the status; the caller will read and verify the final
++    byte window before publishing completion.
+     The size is read before the tail and the tail cut at that same size, so a
+     growing file never sends a byte twice; a file that shrank was rotated or
+     truncated, so the offset drops to 0 and the reader starts over.
+@@ -40,16 +50,15 @@ def log_delta_command(quoted_log_path: str, offset: int, quoted_pid_path: str, q
+     boundary (the backend decodes each ``execute()`` result on its own, so a
+     straddling multibyte char would become U+FFFD and break watch patterns at the
+     seam): up to 3 trailing continuation bytes are held for the next poll and the
+-    header reports the trimmed size. After an exit no poll follows, so nothing is
+-    held back and a truncated trailing sequence is delivered (decoded as U+FFFD)."""
++    header reports the trimmed size."""
+     return (
+-        f'if kill -0 "$(cat {quoted_pid_path} 2>/dev/null)" 2>/dev/null; then T=run; '
++        f'if {_process_is_running(quoted_pid_path)}; then T=run; '
+         f"else T=\"exit:$(cat {quoted_exit_path} 2>/dev/null | tr -dc '0-9')\"; fi; "
++        'if [ "$T" != run ]; then echo "0 0 $T"; exit; fi; '
+         f"O={offset}; "
+         f"S=$({{ wc -c < {quoted_log_path}; }} 2>/dev/null | tr -dc '0-9'); "
+         f"S=${{S:-0}}; "
+         f'if [ "$S" -lt "$O" ]; then O=0; fi; '
+-        f'case "$T" in exit:*) ;; *) '
+         # Scan back up to 3 continuation bytes (octal 200-277) to the lead byte; if
+         # the lead's declared length (3xx=2, 34x-35x=3, 36x-37x=4) exceeds the bytes
+         # present, trim to before it. Complete sequences and ASCII tails untouched.
+@@ -60,13 +69,51 @@ def log_delta_command(quoted_log_path: str, offset: int, quoted_pid_path: str, q
+         f"B=$(tail -c +$P {quoted_log_path} 2>/dev/null | head -c 1 | od -An -to1 | tr -dc '0-9'); "
+         f'case "$B" in 3[0-3][0-7]) L=2;; 3[4-5][0-7]) L=3;; 3[6-7][0-7]) L=4;; *) L=1;; esac; '
+         f'if [ "$L" -gt $((N+1)) ]; then S=$((P-1)); fi; fi; '
+-        f"esac; "
+         f'echo "$S $O $T"; '
          f'if [ "$S" -gt "$O" ]; then '
          f"tail -c +$((O+1)) {quoted_log_path} 2>/dev/null | head -c $((S-O)); fi"
      )
-+
-+
+
+
 +def final_log_snapshot_command(quoted_log_path: str, offset: int) -> str:
-+    """Read and encode one exact final byte window, or emit no success record."""
++    """Stage an exact byte window and its encoding before emitting a success record."""
 +    return (
 +        f"O={offset}; "
 +        'D=$(mktemp) || exit 90; E=$(mktemp) || { rm -f "$D"; exit 90; }; '
 +        "trap 'rm -f \"$D\" \"$E\"' 0 1 2 15; "
 +        f"S=$(wc -c < {quoted_log_path}) || exit 91; "
++        'S=$(printf "%s" "$S" | tr -d "[:space:]") || exit 91; '
 +        "case \"$S\" in ''|*[!0-9]*) exit 91;; esac; "
 +        'if [ "$S" -lt "$O" ]; then O=0; fi; N=$((S-O)); '
 +        f'dd if={quoted_log_path} bs=1 skip="$O" count="$N" of="$D" 2>/dev/null || exit 92; '
 +        'R=$(wc -c < "$D") || exit 92; [ "$R" -eq "$N" ] || exit 92; '
-+        'base64 -w 0 "$D" > "$E" || exit 93; '
-+        'B=$(wc -c < "$E") || exit 93; X=$(((N+2)/3*4)); '
++        'base64 < "$D" > "$E" || exit 93; tr -d "\\n" < "$E" > "$D" || exit 93; '
++        'B=$(wc -c < "$D") || exit 93; X=$(((N+2)/3*4)); '
 +        '[ "$B" -eq "$X" ] || exit 93; '
-+        f"printf '{FINAL_LOG_SNAPSHOT_PREFIX} %s %s %s\\n' \"$S\" \"$O\" \"$N\"; "
-+        'cat "$E" || exit 94'
++        'printf "HERMES_FINAL_LOG_V1 %s %s %s\\n" "$S" "$O" "$N"; '
++        'cat "$D" || exit 94'
 +    )
-diff --git a/tools/process_registry.py b/tools/process_registry.py
---- a/tools/process_registry.py
-+++ b/tools/process_registry.py
-@@ -4,6 +4,8 @@
- Nothing runs on the host unless TERMINAL_ENV=local; other backends run in their sandbox.
- """
++
++
++def parse_final_log_snapshot(raw: str, previous_offset: int, exit_code: int) -> LogDelta:
++    """Reject unverifiable snapshots before the poller updates captured output."""
++    header, separator, encoded = raw.partition("\n")
++    match = _FINAL_HEADER.fullmatch(header)
++    if not match or not separator:
++        raise ValueError("Invalid final sandbox log snapshot header")
++    size, offset, length = map(int, match.groups())
++    if (offset != (0 if size < previous_offset else previous_offset)
++            or length != size - offset or len(encoded) != ((length + 2) // 3) * 4):
++        raise ValueError("Invalid final sandbox log snapshot metadata")
++    try:
++        payload = base64.b64decode(encoded.encode("ascii"), validate=True)
++    except (UnicodeEncodeError, binascii.Error) as exc:
++        raise ValueError("Invalid final sandbox log snapshot payload") from exc
++    if len(payload) != length:
++        raise ValueError("Incomplete final sandbox log snapshot payload")
++    return LogDelta(size, offset, exit_code, payload.decode("utf-8", errors="replace"))
++
++
+ def parse_log_delta_reply(raw: str) -> LogDelta | None:
+     """Parse a ``log_delta_command`` reply. ``None`` when it has no usable header
+     (command failed, shell missing a tool): the caller drops that reply rather
+@@ -87,7 +134,7 @@ def fallback_exit_code(env: Any, quoted_pid_path: str, quoted_exit_path: str) ->
+     could not deliver, so a backend that mangles it still sees the exit.
+     ``None`` while the process looks alive, else the recorded code (-1 if none)."""
+     check = env.execute(
+-        f"kill -0 \"$(cat {quoted_pid_path} 2>/dev/null)\" 2>/dev/null; echo $?", cwd="/", timeout=5)
++        f"{_process_is_running(quoted_pid_path)}; echo $?", cwd="/", timeout=5)
+     check_output = check.get("output", "").strip()
+     if not check_output or check_output.splitlines()[-1].strip() == "0":
+         return None
+diff --git a/tests/terminal_backends/test_process_registry_env_poller.py b/tests/terminal_backends/test_process_registry_env_poller.py
+index 2234390..ba97533 100644
+--- a/tests/terminal_backends/test_process_registry_env_poller.py
++++ b/tests/terminal_backends/test_process_registry_env_poller.py
+@@ -1,5 +1,6 @@
+ """Sandbox (non-local backend) log poller: incremental reads and exit detection."""
 
 +import base64
-+import binascii
- import codecs
- from contextlib import suppress
- import json
-@@ -38,7 +40,11 @@
- from tools.process_registry_output_log import ProcessOutputLogMixin, open_output_log, record_exit_command, worker_output_log
- from tools.process_registry_termination import ProcessTerminationMixin
- from tools.process_registry_results import load_completed_results, save_completed_result
--from tools.process_registry_env_log import log_delta_command
-+from tools.process_registry_env_log import (
-+    FINAL_LOG_SNAPSHOT_PREFIX,
-+    final_log_snapshot_command,
-+    log_delta_command,
+ import os
+ import shlex
+ import shutil
+@@ -10,7 +11,9 @@ from unittest.mock import patch
+ import pytest
+
+ from terminal_backends.process_registry import ProcessRegistry, ProcessSession
+-from terminal_backends.process_registry_env_log import log_delta_command, parse_log_delta_reply
++from terminal_backends.process_registry_env_log import (
++    final_log_snapshot_command, log_delta_command, parse_final_log_snapshot, parse_log_delta_reply,
 +)
- from tools.process_registry_wsl import _is_wsl_launcher_command
 
- logger = logging.getLogger(__name__)
-@@ -1414,29 +1420,61 @@
-         self._finish_exited(session, exit_code())
 
-     _log_delta_command = staticmethod(log_delta_command)
-+    _final_log_snapshot_command = staticmethod(final_log_snapshot_command)
+ @pytest.fixture()
+@@ -33,8 +36,10 @@ class TestEnvPollerIncrementalRead:
+     """
 
-     def _env_poller_loop(self, session: ProcessSession, env: Any, log_path: str, pid_path: str, exit_path: str):
-         """Background thread: poll a sandbox log file for non-local backends."""
-         q = shlex.quote
-         # Byte offset already read from the log (bytes, not chars: the shell counts bytes).
-         prev_output_bytes = 0
-+        pending_exit_code = None
-         while not session.exited:
--            time.sleep(2)
-+            if pending_exit_code is None:
-+                time.sleep(2)
-             try:
--                # Read only the bytes written since the last poll.
--                raw = env.execute(self._log_delta_command(q(log_path), prev_output_bytes),
--                                  timeout=10).get("output", "")
--                header, _, delta = raw.partition("\n")
--                try:
--                    size_str, offset_str = header.split()
-+                if pending_exit_code is None:
-+                    # Read only the bytes written since the last poll.
-+                    raw = env.execute(self._log_delta_command(q(log_path), prev_output_bytes),
-+                                      timeout=10).get("output", "")
-+                    header, _, delta = raw.partition("\n")
-+                    try:
-+                        size_str, offset_str = header.split()
-+                        new_size = int(size_str)
-+                        used_offset = int(offset_str)
-+                    except ValueError:
-+                        # No usable header (command failed, shell missing a tool): skip this
-+                        # poll rather than act on a half-read value.
-+                        new_size = None
-+                        used_offset = None
-+                        delta = ""
-+                else:
-+                    raw = env.execute(
-+                        self._final_log_snapshot_command(q(log_path), prev_output_bytes), timeout=10,
-+                    ).get("output", "")
-+                    header, separator, encoded = raw.partition("\n")
-+                    marker, size_str, offset_str, length_str = header.split()
-+                    if marker != FINAL_LOG_SNAPSHOT_PREFIX or not separator:
-+                        raise ValueError("Invalid final sandbox log snapshot header")
-                     new_size = int(size_str)
-                     used_offset = int(offset_str)
--                except ValueError:
--                    # No usable header (command failed, shell missing a tool): skip this
--                    # poll rather than act on a half-read value.
--                    new_size = None
--                    used_offset = None
--                    delta = ""
-+                    byte_length = int(length_str)
-+                    if (
-+                        used_offset < 0
-+                        or new_size < used_offset
-+                        or used_offset != (0 if new_size < prev_output_bytes else prev_output_bytes)
-+                        or byte_length != new_size - used_offset
-+                        or len(encoded) != ((byte_length + 2) // 3) * 4
-+                    ):
-+                        raise ValueError("Invalid final sandbox log snapshot metadata")
-+                    try:
-+                        final_bytes = base64.b64decode(encoded.encode("ascii"), validate=True)
-+                    except (UnicodeEncodeError, binascii.Error, ValueError) as exc:
-+                        raise ValueError("Invalid final sandbox log snapshot payload") from exc
-+                    if len(final_bytes) != byte_length:
-+                        raise ValueError("Incomplete final sandbox log snapshot payload")
-+                    # A terminal partial or invalid UTF-8 sequence is real output, not a
-+                    # reason to discard an otherwise byte-complete final snapshot.
-+                    delta = final_bytes.decode("utf-8", errors="replace")
-                 if new_size is not None:
-                     if used_offset < prev_output_bytes:
-                         # Log rotated/truncated: what we hold no longer lines up. Restart.
-@@ -1457,6 +1495,12 @@
-                     self._check_watch_patterns(session, delta)
-                     self._emit_output(session, delta)
+     @staticmethod
+-    def _run_poller(registry, session, responses):
+-        """Drive one poll cycle and hand back the commands the env saw."""
++    def _run_poller(registry, session, responses, *, final_offset=0, final=b""):
++        """Drive the running polls and provide a separate final snapshot."""
++        encoded = base64.b64encode(final).decode("ascii")
++        snapshot = {"output": f"HERMES_FINAL_LOG_V1 {final_offset + len(final)} {final_offset} {len(final)}\n{encoded}"}
 
-+                if pending_exit_code is not None:
-+                    # The child can finish between the previous log snapshot and
-+                    # the liveness check. Publish only after draining that tail.
-+                    self._finish_exited(session, pending_exit_code)
-+                    return
-+
-                 check = env.execute(
-                     f"kill -0 \"$(cat {q(pid_path)} 2>/dev/null)\" 2>/dev/null; echo $?", timeout=5)
-                 check_output = check.get("output", "").strip()
-@@ -1467,8 +1511,7 @@
-                         exit_code = int(exit_str.splitlines()[-1].strip())
-                     except (ValueError, IndexError):
-                         exit_code = -1
--                    self._finish_exited(session, exit_code)
--                    return
-+                    pending_exit_code = exit_code
-             except Exception:
-                 # Environment might be gone (sandbox reaped, etc.). A kill that already
-                 # settled the session keeps its result.
-diff --git a/tests/tools/test_process_registry.py b/tests/tools/test_process_registry.py
---- a/tests/tools/test_process_registry.py
-+++ b/tests/tools/test_process_registry.py
-@@ -949,7 +949,15 @@
-
-             def execute(self, command, **kwargs):
-                 self.commands.append((command, kwargs))
--                return next(self._responses)
-+                try:
-+                    return next(self._responses)
-+                except StopIteration:
-+                    # One final log snapshot after observing child exit.
-+                    assert command.startswith("O=")
-+                    offset = command.split(";", 1)[0].split("=", 1)[1]
-+                    return {
-+                        "output": f"HERMES_FINAL_LOG_V1 {offset} {offset} 0\n"
-+                    }
-
-         env = FakeEnv()
-
-@@ -988,7 +996,15 @@
+         class FakeEnv:
+             def __init__(self):
+@@ -43,6 +48,8 @@ class TestEnvPollerIncrementalRead:
 
              def execute(self, command, **kwargs):
                  self.commands.append(command)
--                return next(self._responses)
-+                try:
-+                    return next(self._responses)
-+                except StopIteration:
-+                    # One final log snapshot after observing child exit.
-+                    assert command.startswith("O=")
-+                    offset = command.split(";", 1)[0].split("=", 1)[1]
-+                    return {
-+                        "output": f"HERMES_FINAL_LOG_V1 {offset} {offset} 0\n"
-+                    }
++                if "HERMES_FINAL_LOG_V1" in command:
++                    return snapshot
+                 return next(self._responses)
 
          env = FakeEnv()
-         with patch("tools.process_registry.time.sleep", return_value=None), \
-@@ -996,6 +1012,8 @@
-             registry._env_poller_loop(
-                 session, env, "/tmp/bg.log", "/tmp/bg.pid", "/tmp/bg.exit"
-             )
-+        assert session.completion_reason == "exited"
-+        assert session.exit_code == 0
-         return env.commands
+@@ -96,8 +103,9 @@ class TestEnvPollerIncrementalRead:
+             registry,
+             session,
+             [
+-                {"output": "8 0 exit:0\nand new"},
++                {"output": "0 0 exit:0\n"},
+             ],
++            final=b"and new",
+         )
+         assert session.output_buffer == "already here and new"
 
+@@ -109,8 +117,9 @@ class TestEnvPollerIncrementalRead:
+             session,
+             [
+                 {"output": "11 0 run\nfirst chunk"},     # still running, poll again
+-                {"output": "17 11 exit:0\n and more"},   # gone now
++                {"output": "0 0 exit:0\n"},             # gone now
+             ],
++            final_offset=11, final=b" and more",
+         )
+         assert "O=0" in commands[0]
+         # The second read starts at byte 11, so the first chunk is not sent
+@@ -134,8 +143,9 @@ class TestEnvPollerIncrementalRead:
+             session,
+             [
+                 {"output": "11 0 run\nfirst ch hu"},     # still running, poll again
+-                {"output": "5 0 exit:0\nfresh"},
++                {"output": "0 0 exit:0\n"},
+             ],
++            final=b"fresh",
+         )
+         assert session.output_buffer == "fresh"
 
-diff --git a/tests/tools/test_process_registry_write_stdin_surrogates.py b/tests/tools/test_process_registry_write_stdin_surrogates.py
---- a/tests/tools/test_process_registry_write_stdin_surrogates.py
-+++ b/tests/tools/test_process_registry_write_stdin_surrogates.py
-@@ -1,6 +1,7 @@
- """Sibling regression test for #79178: background-PTY stdin must round-trip
- surrogateescape content instead of crashing on the strict UTF-8 encode."""
- import shlex
-+import sys
- import time
+@@ -163,12 +173,13 @@ class TestEnvPollerIncrementalRead:
+             registry,
+             session,
+             [
+-                {"output": "20 0 exit:0\n" + "x" * 20},
++                {"output": "0 0 exit:0\n"},
+             ],
++            final=b"x" * 20,
+         )
+         assert session.output_buffer == "x" * 10
 
- import pytest
-@@ -19,7 +20,7 @@
-         f"import sys\nopen({str(out)!r}, 'wb').write(sys.stdin.buffer.readline())\n"
-     )
-     session = registry.spawn_local(
--        f"python3 {shlex.quote(str(script))}",
-+        f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}",
-         cwd=str(tmp_path),
-         use_pty=True,
-     )
-diff --git a/tests/tools/test_process_registry_final_drain.py b/tests/tools/test_process_registry_final_drain.py
+-    def test_one_exec_per_tick_while_running_and_none_extra_on_exit(self, registry):
++    def test_one_exec_per_running_tick_and_one_final_snapshot(self, registry):
+         """Sandboxes cap exec starts per minute, so each 2 s tick must cost one
+         execute(): no separate liveness probe, no separate exit-code read."""
+         session = _make_session(sid="proc_one_exec")
+@@ -180,10 +191,12 @@ class TestEnvPollerIncrementalRead:
+                 {"output": "2 0 run\na\n"},
+                 {"output": "2 2 run\n"},
+                 {"output": "4 2 run\nb\n"},
+-                {"output": "9 4 exit:7\nlast\n"},
++                {"output": "0 0 exit:7\n"},
+             ],
++            final_offset=4, final=b"last\n",
+         )
+-        assert len(commands) == 4
++        assert len(commands) == 5
++        assert "HERMES_FINAL_LOG_V1" in commands[-1]
+         assert session.output_buffer == "a\nb\nlast\n"
+         assert session.exit_code == 7
+
+@@ -197,10 +210,11 @@ class TestEnvPollerIncrementalRead:
+             session,
+             [
+                 {"output": f"{len(spoof)} 0 run\n{spoof}"},
+-                {"output": f"{len(spoof)} {len(spoof)} exit:5\n"},
++                {"output": "0 0 exit:5\n"},
+             ],
++            final_offset=len(spoof),
+         )
+-        assert len(commands) == 2
++        assert len(commands) == 3
+         assert session.output_buffer == spoof
+         assert session.exit_code == 5
+
+@@ -231,10 +245,11 @@ class TestEnvPollerIncrementalRead:
+             [
+                 {"output": "garbage"},
+                 {"output": "0\n"},        # fallback liveness: still running
+-                {"output": "3 0 exit:2\nend"},
++                {"output": "0 0 exit:2\n"},
+             ],
++            final=b"end",
+         )
+-        assert commands[1].startswith("kill -0")
++        assert "kill -0" in commands[1]
+         assert session.output_buffer == "end"
+         assert session.exit_code == 2
+
+@@ -254,9 +269,8 @@ class TestEnvPollerIncrementalRead:
+     @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a FIFO")
+     @pytest.mark.parametrize("shell", [["dash", "-c"], ["busybox", "sh", "-c"], ["sh", "-c"]])
+     def test_real_shell_final_output_and_exit_code(self, registry, tmp_path, shell):
+-        """Against a real shell: one exec per tick, the output written just before
+-        the exit (including a line that mimics the header) is delivered complete,
+-        and the wrapper's exit code is read from the same reply."""
++        """Against a real shell, deliver the verified output written just before
++        exit, including a line that mimics the header."""
+         if not shutil.which(shell[0]):
+             pytest.skip(f"needs {shell[0]}")
+         log, pid, exit_, gate = (tmp_path / f"bg.{ext}" for ext in ("log", "pid", "exit", "gate"))
+@@ -297,8 +311,9 @@ class TestEnvPollerIncrementalRead:
+         finally:
+             for fd in release:
+                 os.close(fd)
+-        assert all("kill -0" in c and "wc -c" in c for c in env.commands)
+-        assert len(env.commands) >= 2
++        assert all("kill -0" in c for c in env.commands[:-1])
++        assert "HERMES_FINAL_LOG_V1" in env.commands[-1]
++        assert len(env.commands) >= 3
+         assert session.output_buffer == "first\n7 0 exit:0\ntail \u00e9"
+         assert session.exit_code == 3
+
+@@ -326,7 +341,7 @@ class TestEnvPollerIncrementalRead:
+         with patch("terminal_backends.process_registry.time.sleep"), \
+             patch.object(registry, "_move_to_finished"):
+             registry._env_poller_loop(session, env, str(log), str(pid), str(exit_))
+-        assert len(env.commands) == 1
++        assert len(env.commands) == 2
+         assert session.output_buffer == "firsttail"
+         assert session.exit_code == 7
+
+@@ -341,4 +356,9 @@ class TestEnvPollerIncrementalRead:
+         q = lambda p: shlex.quote(str(p))
+         cmd = log_delta_command(q(log), 0, q(tmp_path / "bg.pid"), q(tmp_path / "bg.exit"))
+         out = subprocess.run(["sh", "-c", cmd], capture_output=True, timeout=30, check=False).stdout
+-        assert out == b"3 0 exit:0\nok\xc3"
++        assert out == b"0 0 exit:0\n"
++        snapshot = subprocess.run(
++            ["sh", "-c", final_log_snapshot_command(q(log), 0)],
++            capture_output=True, timeout=30, check=True,
++        ).stdout
++        assert parse_final_log_snapshot(snapshot.decode(), 0, 0).delta == "ok\ufffd"
+diff --git a/tests/terminal_backends/test_process_registry_final_drain.py b/tests/terminal_backends/test_process_registry_final_drain.py
 new file mode 100644
+index 0000000..1e97b96
 --- /dev/null
-+++ b/tests/tools/test_process_registry_final_drain.py
-@@ -0,0 +1,191 @@
++++ b/tests/terminal_backends/test_process_registry_final_drain.py
+@@ -0,0 +1,195 @@
 +"""Regression tests for trustworthy final sandbox log snapshots."""
 +
 +import base64
@@ -237,8 +395,9 @@ new file mode 100644
 +
 +import pytest
 +
-+from tools.process_registry import ProcessRegistry, ProcessSession
-+from tools.process_registry_env_log import FINAL_LOG_SNAPSHOT_PREFIX
++from terminal_backends.process_registry import ProcessRegistry, ProcessSession
++
++FINAL_LOG_SNAPSHOT_PREFIX = "HERMES_FINAL_LOG_V1"
 +
 +
 +def _snapshot(size, offset, payload):
@@ -282,7 +441,7 @@ new file mode 100644
 +        first = True
 +
 +        def execute(self, command, **_kwargs):
-+            if command.startswith("O=") and not self.first:
++            if FINAL_LOG_SNAPSHOT_PREFIX in command:
 +                if mode == "missing":
 +                    log.unlink()
 +                elif mode == "unreadable":
@@ -302,6 +461,8 @@ new file mode 100644
 +                    return {"output": _snapshot(20, 0, b"x" * 20)}
 +                elif mode == "backend_error":
 +                    raise RuntimeError("injected transport failure")
++                elif mode == "backend_nonzero":
++                    return {"output": _snapshot(len(initial), len(initial), b""), "returncode": 94}
 +                elif mode == "truncated":
 +                    log.write_bytes(final)
 +                elif mode == "killed_before":
@@ -313,9 +474,9 @@ new file mode 100644
 +                    registry._finish_exited(session, -15, reason="killed", source="test")
 +                return {"output": result.stdout, "returncode": result.returncode}
 +            result = subprocess.run(
-+                ["bash", "-c", command], capture_output=True, text=True, timeout=10,
++                ["bash", "-c", command], capture_output=True, text=True, errors="replace", timeout=10,
 +            )
-+            if command.startswith("O=") and self.first:
++            if self.first:
 +                self.first = False
 +                child.communicate(b"!", timeout=10)
 +                status.write_text(str(child.returncode) + "\n")
@@ -323,8 +484,8 @@ new file mode 100644
 +
 +    try:
 +        with (
-+            patch("tools.process_registry.time.sleep"),
-+            patch("tools.process_registry.save_completed_result"),
++            patch("terminal_backends.process_registry.time.sleep"),
++            patch("terminal_backends.process_registry.save_completed_result"),
 +            patch.object(registry, "_write_checkpoint"),
 +            patch.object(registry, "_release_finished_handles"),
 +        ):
@@ -374,6 +535,7 @@ new file mode 100644
 +        "backward_nonzero",
 +        "unjustified_zero",
 +        "backend_error",
++        "backend_nonzero",
 +    ],
 +)
 +def test_failed_final_snapshot_keeps_verified_output_and_reports_lost(tmp_path, mode):
@@ -417,3 +579,55 @@ new file mode 100644
 +    assert events == [("output", "HEALTH_EXIT=0\n")]
 +    assert [event["type"] for event in notifications] == ["completion"]
 +    assert notifications[0]["output"] == "HEALTH_EXIT=0\n"
+diff --git a/tests/terminal_backends/test_process_registry_write_stdin_surrogates.py b/tests/terminal_backends/test_process_registry_write_stdin_surrogates.py
+index b34b615..01b1daf 100644
+--- a/tests/terminal_backends/test_process_registry_write_stdin_surrogates.py
++++ b/tests/terminal_backends/test_process_registry_write_stdin_surrogates.py
+@@ -1,6 +1,7 @@
+ """Sibling regression test for #79178: background-PTY stdin must round-trip
+ surrogateescape content instead of crashing on the strict UTF-8 encode."""
+ import shlex
++import sys
+ import time
+
+ import pytest
+@@ -19,7 +20,7 @@ def test_write_stdin_pty_surrogateescape_roundtrip(tmp_path):
+         f"import sys\nopen({str(out)!r}, 'wb').write(sys.stdin.buffer.readline())\n"
+     )
+     session = registry.spawn_local(
+-        f"python3 {shlex.quote(str(script))}",
++        f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}",
+         cwd=str(tmp_path),
+         use_pty=True,
+     )
+diff --git a/tests/tools/test_process_registry.py b/tests/tools/test_process_registry.py
+index 5c223ae..81090d0 100644
+--- a/tests/tools/test_process_registry.py
++++ b/tests/tools/test_process_registry.py
+@@ -944,7 +944,8 @@ class TestSpawnEnvSanitization:
+             def __init__(self):
+                 self.commands = []
+                 self._responses = iter([
+-                    {"output": "6 0 exit:0\nhello\n"},
++                    {"output": "0 0 exit:0\n"},
++                    {"output": "HERMES_FINAL_LOG_V1 6 0 6\naGVsbG8K"},
+                 ])
+
+             def execute(self, command, **kwargs):
+@@ -963,12 +964,15 @@ class TestSpawnEnvSanitization:
+                 "/path with spaces/hermes_bg.exit",
+             )
+
+-        assert len(env.commands) == 1
++        assert len(env.commands) == 2
+         command = env.commands[0][0]
+         assert "'/path with spaces/hermes_bg.log'" in command
+         assert "cat '/path with spaces/hermes_bg.log'" not in command
+         assert "'/path with spaces/hermes_bg.pid'" in command
+         assert "'/path with spaces/hermes_bg.exit'" in command
++        assert "'/path with spaces/hermes_bg.log'" in env.commands[1][0]
++        assert session.exit_code == 0
++        assert session.output_buffer == "hello\n"
+
+
+ # =========================================================================

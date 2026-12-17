@@ -60,40 +60,41 @@ nix shell --inputs-from . nixpkgs#python3 -c python3 tests/hermes-api.py
 - The Hermes package is temporarily patched so the left-core migration checks
   declarative `nix-managed-*` plugins by their manifest identity, matching normal
   discovery. Remove `homeassistant-plugin-presence.patch` and its module overlay
-  once the pinned Hermes input contains the equivalent upstream fix.
-- `final-output-drain.patch` fixes a sandbox poller race: a child can write its
-  final output between the log snapshot and the exit check. Its final-only
-  snapshot protocol stages and byte-validates a base64 payload before changing
-  captured output or publishing completion. A failed or incomplete read keeps
-  the previous verified output and reports `lost`; a concurrent kill keeps its
-  result. Remove this patch and its `tools/process_registry.py` and
-  `tools/process_registry_env_log.py` overlays once the pinned input contains an
-  equivalent trustworthy final snapshot and passes the bundled regressions.
+  once the pinned Hermes input contains the equivalent upstream fix in
+  `hermes_cli/left_core_migration/homes.py`.
+- Upstream now checks exit status before measuring the sandbox log and holds
+  incomplete UTF-8 bytes for the next running poll. `final-output-drain.patch`
+  adds a separate byte-validated read after exit is observed, including when
+  the combined poll replies with an unreadable header. A failed or incomplete
+  final read keeps the previous verified output and reports `lost`; a concurrent
+  kill keeps its result. Remove the patch and its two `terminal_backends`
+  module redirects once upstream supplies equivalent final-read validation and
+  passes the bundled regressions.
 
-Both patches apply to the locked Hermes source. The existing package
-wrapper extends the sealed `hermes_cli` and `tools` package paths with only the
-patched modules; replacing the outer derivation's `src` or `patches` alone would
-not change its separately built uv2nix environment. Other modules and their
-path-relative resources stay in that environment.
+[`package.nix`](package.nix) builds the service and desktop agent with the
+same fixes and includes Firecrawl. The package installs the three patched
+modules as a local extra in the sealed uv2nix environment; the upstream
+launchers reset `PYTHONPATH`. All other modules and their path-relative
+resources stay in the upstream environment.
 
 ### Local patch validation
 
-The lock-only rollback avoids an upstream patchelf override whose patches target
-0.19.2 but are applied to 0.15.2 ([issue #154275](https://github.com/NousResearch/hermes-agent/issues/154275),
-[fix PR #152542](https://github.com/NousResearch/hermes-agent/pull/152542), still
-open and unmerged on 2026-11-15). Retain this input and its private dependencies
-during named-input updates; its followed `nixpkgs-unstable` can still change.
-Remove the rollback once the fix is merged and a newer Hermes revision
-builds the configured package and the `hermes`, `laptop`, and `battlestation`
-toplevels and passes the regressions below. A general lock update can reintroduce
-the incompatible revision; `flake.nix` intentionally has no hard pin.
+The locked canary is `6b22377b787febd5af6055ed1a057e9b627a0c75`, 147 commits
+after `v1.0.6`. `package.nix` supplies that version and distance because
+the upstream Nix package still defaults to `0.0.0`. Check both on each
+named-input update; remove the overrides when upstream stamps the correct
+release and canary metadata itself.
 
-In a disposable checkout of the locked Hermes canary revision
-`0329638c2bf0438552145589787e355bf23343fe` (a descendant of stable `v0.22.5`,
-pinned before the incompatible upstream patchelf override),
-apply `homeassistant-plugin-presence.patch` with `git apply --unidiff-zero`,
-then `final-output-drain.patch` with ordinary `git apply`. The final-output patch
-uses contextual hunks so source movement cannot silently misplace insertions.
+The shared package temporarily limits Hermes's patchelf backport to
+0.19.0–0.19.2. The followed `nixpkgs-unstable` supplies 0.15.2, on which the
+unguarded backport fails ([issue #154275](https://github.com/NousResearch/hermes-agent/issues/154275)).
+Remove the local runtime-tool override once the pinned source contains the guard
+from [PR #152542](https://github.com/NousResearch/hermes-agent/pull/152542) or an
+equivalent upstream fix, and the package and all three host builds below pass.
+
+In a disposable checkout of the locked Hermes source, apply
+`homeassistant-plugin-presence.patch` and `final-output-drain.patch` with
+ordinary `git apply`.
 The final-output regression fixture uses
 a local child process gated to finish after the first log snapshot and real
 completion publication. It covers exit codes 0, 17 and 75; missing, unreadable,
@@ -108,6 +109,7 @@ With Hermes test dependencies installed, run:
 ```sh
 scripts/run_tests.sh \
   tests/tools/test_process_registry*.py \
+  tests/terminal_backends/test_process_registry*.py \
   tests/tools/test_notify_on_complete.py \
   tests/hermes_cli/test_left_core_migration.py
 ```
@@ -116,9 +118,11 @@ Validate the actual Nix package and affected host separately (from this NixOS
 repository, with Nix available):
 
 ```sh
-nixfmt --check machines/hermes/configuration.nix
+nixfmt --check machines/hermes/configuration.nix machines/hermes/package.nix machines/hermes/desktop-profile.nix hjem/default.nix
 nix build .#nixosConfigurations.hermes.config.services.hermes-agent.package --no-link --no-update-lock-file
 nix build .#nixosConfigurations.hermes.config.system.build.toplevel --no-link --no-update-lock-file
+nix build .#nixosConfigurations.laptop.config.system.build.toplevel --no-link --no-update-lock-file
+nix build .#nixosConfigurations.battlestation.config.system.build.toplevel --no-link --no-update-lock-file
 ```
 
 A source-level test or local recreation of the Python overlay is not a Nix

@@ -26,11 +26,10 @@ sys.path.insert(0, str(SOURCE))
 from agent.delegation_provider import DelegationRouteError
 from agent.agent_init_fallback import _fallback_entries
 from agent.delegation_registry import get_active_provider
+from agent.subagents.config import _resolve_child_runtime
+from agent.subagents.routes import resolve_task_routes, schema_extension
+from agent.subagents.toolsets import DELEGATE_BLOCKED_TOOLS, _resolve_child_toolsets
 from hermes_cli import plugins, runtime_provider
-from tools import delegate_tool as dt
-from tools.delegate_tool_config import _resolve_child_runtime
-from tools.delegate_tool_routes import resolve_task_routes, schema_extension
-from tools.delegate_tool_toolsets import DELEGATE_BLOCKED_TOOLS, _resolve_child_toolsets
 
 
 def declared_members():
@@ -89,6 +88,7 @@ class TeamTests(unittest.TestCase):
         )
 
     def test_registration_schema_and_guidance(self):
+        from tools import delegate_task_tool  # registers the tool on import
         from tools.registry import registry
         definition = registry.get_definitions({"delegate_task"})[0]["function"]
         schema = definition["parameters"]["properties"]["tasks"]["items"]["properties"]

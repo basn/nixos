@@ -16,60 +16,10 @@ let
     rev = "ba30cb0cf86c52bdb5cde98974bc062e97966529";
     hash = "sha256-Pg4smvkiVpmcmUola0rziMBfq5V7UjzX8864Dem76pI=";
   };
-  # Hermes's left-core migration checks plugins by a literal directory name,
-  # while normal discovery correctly uses the manifest identity and the Nix
-  # module deliberately prefixes declarative links with nix-managed-. Remove
-  # this patch once the pinned Hermes input includes manifest-aware presence
-  # detection in hermes_cli/left_core_migration.py.
-  # Drain the sandbox log after observing exit, before publishing completion.
-  # Remove final-output-drain.patch and its tool-module overlays once the
-  # pinned Hermes input includes the fix and passes the bundled race/failure tests.
-  patchedHermesSource = pkgs.applyPatches {
-    name = "hermes-agent-source-local-fixes";
-    src = inputs.hermes-agent;
-    patches = [
-      ./homeassistant-plugin-presence.patch
-      ./final-output-drain.patch
-    ];
+  hermesPackage = import ./package.nix {
+    inherit inputs;
+    inherit (pkgs.stdenv.hostPlatform) system;
   };
-  hermesPythonOverlay = pkgs.runCommand "hermes-agent-local-fixes" { } ''
-    mkdir -p "$out/hermes_cli" "$out/tools"
-    cp ${patchedHermesSource}/hermes_cli/left_core_migration.py "$out/hermes_cli/"
-    cp ${patchedHermesSource}/tools/process_registry.py "$out/tools/"
-    cp ${patchedHermesSource}/tools/process_registry_env_log.py "$out/tools/"
-    cat > "$out/sitecustomize.py" <<'PY'
-    from pathlib import Path
-
-    import hermes_cli
-    import tools
-
-    for package in (hermes_cli, tools):
-        override = str(Path(__file__).resolve().parent / package.__name__)
-        if override not in package.__path__:
-            package.__path__.insert(0, override)
-    PY
-  '';
-  hermesPackageBase =
-    inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default.override
-      {
-        extraDependencyGroups = [ "firecrawl" ];
-        # This unreleased canary revision descends from v0.22.5, but the upstream
-        # Nix package still defaults to 0.0.0. Keep the stable base version until
-        # upstream publishes newer release metadata and derives the package version.
-        version = "0.22.5";
-      };
-  # The outer package references a separately sealed uv2nix environment, so
-  # outer derivation patches alone do not change imported Python. The overlay
-  # extends the sealed hermes_cli and tools paths with only patched modules;
-  # keeping every other module in place preserves __file__-relative resources.
-  hermesPackage = hermesPackageBase.overrideAttrs (old: {
-    postInstall = (old.postInstall or "") + ''
-      wrapProgram "$out/bin/hermes" --prefix PYTHONPATH : ${hermesPythonOverlay}
-    '';
-    passthru = (old.passthru or { }) // {
-      inherit patchedHermesSource;
-    };
-  });
   # nixpkgs mcp-nixos is currently broken by its FastMCP/MCP dependency set.
   # Remove this upstream package pin once nixpkgs PR #563493 is merged and the
   # nixpkgs package builds again with a compatible FastMCP 4 / MCP 2 stack:

@@ -1,86 +1,96 @@
-diff --git a/hermes_cli/left_core_migration.py b/hermes_cli/left_core_migration.py
-index aed2418592..5e50058cd9 100644
---- a/hermes_cli/left_core_migration.py
-+++ b/hermes_cli/left_core_migration.py
-@@ -793,2 +793,7 @@ def plugin_present(plugin: str, home: Path) -> bool:
+diff --git a/hermes_cli/left_core_migration/homes.py b/hermes_cli/left_core_migration/homes.py
+index 4ed4ad8..b319a2f 100644
+--- a/hermes_cli/left_core_migration/homes.py
++++ b/hermes_cli/left_core_migration/homes.py
+@@ -176,4 +176,8 @@ def _home_env(home: Path, name: str, *, process_env: bool) -> str:
+ def plugin_present(plugin: str, home: Path) -> bool:
 -    """Installed in *home* (enabled or not: a user who disabled it chose to). Read-only."""
 -    return (home / "plugins" / plugin).is_dir()
-+    """Installed in *home* under its discovery identity (enabled or not: a user who disabled it chose to).
-+    Read-only. Directory names are not identities: declarative Nix installs deliberately use a
-+    ``nix-managed-`` prefix, while discovery enables them by manifest key/name."""
++    """Read-only check by manifest identity, including disabled plugins."""
 +    from hermes_cli.plugins_discovery import scan_directory
 +    from hermes_cli.plugins_manifest import manifest_key
++
 +    return any(plugin in {manifest_key(manifest), manifest.name}
 +               for manifest in scan_directory(home / "plugins", "user"))
+
 diff --git a/tests/hermes_cli/test_left_core_migration.py b/tests/hermes_cli/test_left_core_migration.py
-index 170e2d9df4..eae2ffbb16 100644
+index 526a677..d487e67 100644
 --- a/tests/hermes_cli/test_left_core_migration.py
 +++ b/tests/hermes_cli/test_left_core_migration.py
-@@ -34,0 +35,7 @@ def _home(tmp_path: Path, name: str = "home", *, env: str = "", config: str = "") -> Path:
-+def _directory_plugin(path: Path, *, name: str = "homeassistant", manifest: str | None = None) -> Path:
+@@ -120,2 +120,10 @@ def test_process_env_token_counts_only_for_the_active_home(tmp_path, monkeypatch
+
++def _directory_plugin(path: Path, *, name: str = "homeassistant", manifest: str | None = None):
 +    path.mkdir(parents=True)
 +    (path / "plugin.yaml").write_text(
-+        manifest if manifest is not None else f"name: {name}\nversion: 1.0.0\n", encoding="utf-8")
++        manifest if manifest is not None else f"name: {name}\nversion: 1.0.0\n", encoding="utf-8",
++    )
 +    return path
 +
 +
-@@ -115 +122 @@ def test_migrate_home_installs_the_catalog_plugin_once(tmp_path):
+ def test_migrate_home_installs_the_catalog_plugin_once(tmp_path):
+@@ -126,3 +134,3 @@ def test_migrate_home_installs_the_catalog_plugin_once(tmp_path):
+         calls.append(name)
 -        (home / "plugins" / name).mkdir(parents=True)
-+        _directory_plugin(home / "plugins" / name)
-@@ -157,0 +165,21 @@ def test_home_without_homeassistant_gets_nothing_and_no_notice(tmp_path):
++        _directory_plugin(home / "plugins" / name, name=name)
+         return {"ok": True}
+@@ -169,5 +177,38 @@ def test_home_without_homeassistant_gets_nothing_and_no_notice(tmp_path):
+
 +@pytest.mark.parametrize("directory", ["homeassistant", "nix-managed-homeassistant"])
 +def test_plugin_present_uses_manifest_identity_not_directory_name(tmp_path, directory):
 +    home = _home(tmp_path)
 +    source = _directory_plugin(tmp_path / "plugin-source")
-+    plugins = home / "plugins"
-+    plugins.mkdir()
-+    (plugins / directory).symlink_to(source, target_is_directory=True)
-+
++    (home / "plugins").mkdir()
++    (home / "plugins" / directory).symlink_to(source, target_is_directory=True)
 +    assert lcm.plugin_present("homeassistant", home) is True
 +
 +
 +def test_plugin_present_ignores_directory_name_without_matching_manifest(tmp_path):
 +    home = _home(tmp_path)
-+    plugins = home / "plugins"
-+    _directory_plugin(plugins / "homeassistant", name="different-plugin")
-+    (plugins / "missing-manifest").mkdir()
-+    _directory_plugin(plugins / "malformed", manifest="- not-a-mapping\n")
-+
++    _directory_plugin(home / "plugins" / "homeassistant", name="different-plugin")
++    (home / "plugins" / "missing-manifest").mkdir()
++    _directory_plugin(home / "plugins" / "malformed", manifest="- not-a-mapping\n")
 +    assert lcm.plugin_present("homeassistant", home) is False
 +
 +
-@@ -159,2 +187,3 @@ def test_a_disabled_or_present_plugin_is_left_alone(tmp_path):
--    home = _home(tmp_path, env="HASS_TOKEN=abc\n")
--    (home / "plugins" / "homeassistant").mkdir(parents=True)
-+    home = _home(tmp_path, env="HASS_TOKEN=abc\n", config=(
-+        "plugins:\n  disabled: [homeassistant]\n"))
-+    _directory_plugin(home / "plugins" / "homeassistant")
-@@ -163,0 +193,16 @@ def test_a_disabled_or_present_plugin_is_left_alone(tmp_path):
 +def test_nix_managed_plugin_records_install_with_lazy_installs_off(tmp_path, monkeypatch):
++    import pm.install
++
 +    home = _home(tmp_path, env="HASS_TOKEN=abc\n", config="toolsets: [homeassistant]\n")
 +    source = _directory_plugin(tmp_path / "plugin-source")
 +    (home / "plugins").mkdir()
 +    (home / "plugins" / "nix-managed-homeassistant").symlink_to(source, target_is_directory=True)
 +    monkeypatch.setenv("HERMES_HOME", str(home))
-+    import pm.install
 +    monkeypatch.setattr(pm.install, "lazy_installs_allowed", lambda: False)
-+    monkeypatch.setattr(lcm, "_install_into", lambda h, **_kw: pytest.fail("installed"))
++    monkeypatch.setattr(lcm_migrate, "_install_into", lambda h, **kw: pytest.fail("installed"))
 +    said = []
-+
 +    assert lcm.recover_at_startup(say=said.append) == []
 +    assert said == []
-+    assert lcm._read_config(home)["_left_core_installed"] == ["homeassistant"]
++    assert lcm_homes._read_config(home)["_left_core_installed"] == ["homeassistant"]
 +
 +
-@@ -170 +215 @@ def test_a_preinstalled_plugin_gets_the_scope_conversion_once(tmp_path):
+ def test_a_disabled_or_present_plugin_is_left_alone(tmp_path):
+-    home = _home(tmp_path, env="HASS_TOKEN=abc\n")
+-    (home / "plugins" / "homeassistant").mkdir(parents=True)
++    home = _home(tmp_path, env="HASS_TOKEN=abc\n", config="plugins:\n  disabled: [homeassistant]\n")
++    _directory_plugin(home / "plugins" / "homeassistant")
+     assert lcm.migrate_home(home, install=lambda n: pytest.fail("reinstalled"), say=print) == []
+@@ -182,3 +223,3 @@ def test_a_preinstalled_plugin_gets_the_scope_conversion_once(tmp_path):
+     home = _home(tmp_path, env="HASS_TOKEN=abc\n", config="platform_toolsets:\n  telegram: [web]\n")
 -    (home / "plugins" / "homeassistant").mkdir(parents=True)
 +    _directory_plugin(home / "plugins" / "homeassistant")
-@@ -292 +337 @@ def test_the_migration_installs_once_so_a_removal_sticks(tmp_path, monkeypatch):
+     selections = {"telegram": ["web"], "acp": ["hermes-acp"], "webhook": ["hermes-webhook"]}
+@@ -304,3 +345,3 @@ def test_the_migration_installs_once_so_a_removal_sticks(tmp_path, monkeypatch):
+         calls.append(name)
 -        plugin.mkdir(parents=True)
 +        _directory_plugin(plugin)
-@@ -402 +447 @@ def test_old_spotify_commands_point_at_the_plugin(tmp_path, monkeypatch):
+         return {"ok": True}
+@@ -414,3 +455,3 @@ def test_old_spotify_commands_point_at_the_plugin(tmp_path, monkeypatch):
+     assert "plugins install spotify" in lcm.moved_command_hint("hermes", "spotify")
 -    (home / "plugins" / "spotify").mkdir(parents=True)  # installed but disabled
 +    _directory_plugin(home / "plugins" / "spotify", name="spotify")  # installed but disabled
-@@ -423 +468 @@ def test_old_mcp_serve_spelling_names_the_plugin_command(tmp_path, monkeypatch,
+     assert "plugins enable spotify" in lcm.moved_command_hint("hermes", "spotify")
+@@ -435,3 +476,3 @@ def test_old_mcp_serve_spelling_names_the_plugin_command(tmp_path, monkeypatch,
+     assert "plugins install mcp-serve" in err
 -    (home / "plugins" / "mcp-serve").mkdir(parents=True)
 +    _directory_plugin(home / "plugins" / "mcp-serve", name="mcp-serve")
+     hint = lcm.moved_command_hint("hermes mcp", "serve")
