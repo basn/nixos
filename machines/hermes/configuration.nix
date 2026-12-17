@@ -42,7 +42,6 @@ in
     enable = true;
     units = [
       "hermes-agent.service"
-      "hermes-dashboard.service"
       "docker.service"
     ];
   };
@@ -186,6 +185,7 @@ in
     hermes-agent = {
       enable = true;
       package = hermesPackage;
+      backend.mode = "none";
       addToSystemPackages = true;
       stateDir = "/var/lib/hermes";
       workingDirectory = "/var/lib/hermes/workspace";
@@ -386,8 +386,17 @@ in
             cooldown_seconds = 30;
           };
         };
-        dashboard = {
+        webapp = {
+          enabled = true;
+          host = "10.1.1.10";
+          port = 9119;
           public_url = "https://hermes.basn.se";
+        };
+        dashboard = {
+          # Clear the legacy value retained by the activation-time YAML merge.
+          public_url = "";
+          # The gateway Webapp shares the dashboard's auth and proxy settings.
+          trusted_proxies = [ "10.1.1.8" ];
           oauth = {
             provider = "self-hosted";
             self_hosted = {
@@ -427,10 +436,7 @@ in
       owner = "hermes";
       group = "hermes";
       mode = "0400";
-      restartUnits = [
-        "hermes-agent.service"
-        "hermes-dashboard.service"
-      ];
+      restartUnits = [ "hermes-agent.service" ];
     };
     secrets.firecrawl-env = {
       sopsFile = ./secrets/firecrawl.env;
@@ -448,14 +454,8 @@ in
       description = "Load the declarative Hermes terminal tool image";
       requires = [ "docker.service" ];
       after = [ "docker.service" ];
-      before = [
-        "hermes-agent.service"
-        "hermes-dashboard.service"
-      ];
-      requiredBy = [
-        "hermes-agent.service"
-        "hermes-dashboard.service"
-      ];
+      before = [ "hermes-agent.service" ];
+      requiredBy = [ "hermes-agent.service" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -472,46 +472,6 @@ in
       "d /var/lib/firecrawl/redis 0750 999 999 - -"
       "d /var/lib/firecrawl/rabbitmq 0750 999 999 - -"
     ];
-    services.hermes-dashboard = {
-      description = "Hermes Agent Dashboard";
-      wantedBy = [ "multi-user.target" ];
-      after = [
-        "network-online.target"
-        "hermes-agent.service"
-      ];
-      wants = [ "network-online.target" ];
-      environment = {
-        HOME = "/var/lib/hermes";
-        HERMES_HOME = "/var/lib/hermes/.hermes";
-        HERMES_MANAGED = "true";
-        HASS_URL = "https://hass.basn.se";
-        # Hermes 0.16 otherwise sends its default OIDC scopes and receives no
-        # refresh token, which logs dashboard users out after token expiry.
-        HERMES_DASHBOARD_OIDC_SCOPES = "openid profile email offline_access";
-      };
-      path = [
-        hermesPackage
-        agentBrowser
-        pkgs.chromium
-        pkgs.coreutils
-      ];
-      serviceConfig = {
-        User = "hermes";
-        Group = "hermes";
-        EnvironmentFile = config.sops.secrets.hermes-env.path;
-        WorkingDirectory = "/var/lib/hermes/workspace";
-        ExecStart = "${hermesPackage}/bin/hermes dashboard --host 0.0.0.0 --port 9119 --no-open";
-        Restart = "always";
-        RestartSec = 5;
-        UMask = "0007";
-        NoNewPrivileges = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        PrivateTmp = true;
-        PrivateDevices = true;
-        ReadWritePaths = [ "/var/lib/hermes" ];
-      };
-    };
     services.hermes-agent = {
       environment = {
         DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/${toString hermesUid}/bus";

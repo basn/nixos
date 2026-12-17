@@ -247,11 +247,20 @@ in
       "hermes.basn.se" = {
         enableACME = true;
         forceSSL = true;
+        # Preserve the old dashboard's browser shell boundary. Chat uses /api/ws.
+        locations."= /api/host-terminal".return = "404";
+        locations."~ ^/api/relay/[^/]+/api/host-terminal/?$".return = "404";
         locations."/" = {
           proxyPass = "http://10.1.1.10:9119";
           proxyWebsockets = true;
-          recommendedProxySettings = true;
+          recommendedProxySettings = false;
           extraConfig = ''
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Prefix "";
+            proxy_buffering off;
             proxy_read_timeout 3600s;
             proxy_send_timeout 3600s;
           '';

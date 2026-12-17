@@ -10,8 +10,13 @@ modules live in `services/`; SOPS declarations are in `sops.nix`.
 The Hermes API ingress `api.hermes.basn.se` proxies only the exact model-list
 and chat-completion routes to Hermes, using its bearer auth rather than the
 Authentik helper. Blocky maps it to `10.1.1.8` internally. Public DNS and ACME
-validation remain deployment prerequisites; the dashboard/OIDC are unchanged.
-See [Hermes API details](../hermes/README.md#opencode-api).
+validation remain deployment prerequisites. See
+[Hermes API details](../hermes/README.md#opencode-api).
+
+`hermes.basn.se` proxies the gateway Webapp on `10.1.1.10:9119` with WebSocket
+upgrades and Authentik OIDC in Hermes. Nginx sets the trusted forwarding
+headers and denies browser host-terminal routes.
+See the [Webapp cutover and validation](../hermes/README.md#gateway-webapp).
 
 ## Configured services
 

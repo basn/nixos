@@ -20,9 +20,9 @@ from the caller's; local dirty edits are invisible unless explicitly supplied.
 The listener binds `10.1.1.10:8642`, reachable only from `10.1.1.8` through the
 host firewall. Nginx exposes exactly `/v1/models` and `/v1/chat/completions`,
 preserving bearer authorization and chat streaming; all other paths return 404.
-The private LAN upstream uses HTTP, as does the dashboard upstream: the LAN
-between these hosts must be trusted. `hermes.basn.se` and its OIDC are unchanged;
-the API uses Hermes bearer auth, not Authentik browser authentication.
+The private LAN upstream uses HTTP, as does the [Webapp upstream](#gateway-webapp):
+the LAN between these hosts must be trusted. The API uses Hermes bearer auth;
+Authentik handles browser sign-in at `hermes.basn.se`.
 
 One new random 256-bit key is encrypted as `API_SERVER_KEY` in
 `secrets/hermes.env` and as `HERMES_API_KEY` in
@@ -37,22 +37,105 @@ split DNS to `10.1.1.8`; this does not create public DNS or issue a certificate.
 These are repository-only changes: no deployment, DNS operation, service restart,
 or live inference test is performed by adding this integration.
 
-Focused wiring and permission checks (evaluates locked Nix configurations):
+Focused Webapp and API wiring checks (evaluates the locked Nix configurations
+with import-from-derivation disabled). With an already built Hermes package,
+`--package <path>` also checks the actual renderer files and launcher:
 
 ```sh
-nix shell --inputs-from . nixpkgs#python3 -c python3 tests/hermes-api.py
+python3 -B tests/hermes-api.py
+python3 -B tests/hermes-api.py --package <already-built-hermes-package>
 ```
+
+## Gateway Webapp
+
+`https://hermes.basn.se` uses the Webapp served by `hermes-agent.service` on
+`10.1.1.10:9119`, with its gated loopback companion for local gateway clients.
+There is one gateway using the existing `/var/lib/hermes/.hermes` data and
+`/var/lib/hermes/workspace`; existing sessions and the multiplexed `desktop`
+profile stay in place. The old `hermes-dashboard.service` is removed. Existing
+browser sessions may require a fresh sign-in because the Webapp binds its own
+cookies to the gateway.
+
+The firewall allows LAN traffic to port 9119 only from the Services proxy
+(`10.1.1.8`). `webapp.public_url` fixes the OAuth callback and gives Hermes
+the public Host/Origin to accept. The Webapp reads `dashboard.trusted_proxies`
+for forwarded HTTPS and client IP and `dashboard.oauth.self_hosted` for OIDC.
+Nginx supplies the forwarding headers and preserves the browser's Origin and
+WebSocket upgrades. The public vhost denies browser host-terminal endpoints,
+including the relayed shell route; agent terminal tools still use their profile's
+Docker backend.
+
+### Authentik prerequisites and cutover
+
+Before a separately authorized deployment, verify the existing Authentik
+application and public OAuth2/OIDC provider:
+
+- Issuer `https://auth.basn.se/application/o/hermes/`, client ID
+  `hermes-dashboard`, and strict redirect URI `https://hermes.basn.se/auth/callback`.
+- Authorization Code flow with PKCE S256, signed OIDC ID tokens (RS256 or ES256),
+  and scope mappings for `openid profile email offline_access`. Permit refresh
+  tokens and verify Authentik issues one for `offline_access`.
+- Limit application access to the intended operator and keep existing MFA and
+  access policies. An admitted account has owner access to both profiles.
+- Check that no runtime dashboard-auth overrides activate another provider.
+  Non-empty `HERMES_DASHBOARD_OIDC_*` overrides take precedence over YAML;
+  for the public Authentik client, a client secret is unnecessary.
+
+Activate Services first so its Webapp ingress rules are in place, then Hermes.
+Check both hosts' auto-upgrade timers and confirm builds of the intended revision
+first. During the Hermes switch, the old dashboard must release port 9119 before
+the gateway binds it. Avoid changing browser settings or provisioning state
+during the switch.
+
+After activation, run on Hermes:
+
+```sh
+systemctl is-active hermes-agent
+systemctl is-active hermes-dashboard
+sudo -u hermes -H env HOME=/var/lib/hermes HERMES_HOME=/var/lib/hermes/.hermes hermes webapp --status
+ss -ltn '( sport = :9119 or sport = :8642 )'
+```
+
+Expect the legacy unit to be inactive or absent, the Webapp status to report
+serving, and sockets on `10.1.1.10:9119`, `127.0.0.1:9119`, and
+`10.1.1.10:8642`. A running gateway alone is insufficient: if the Webapp cannot
+bind or set up authentication, Hermes can fall back to its private listener on
+an ephemeral port. A missing bundle can also leave port 9119 bound without a
+usable Webapp. Check the Webapp status reason and focused `hermes-agent` logs
+if the listener or renderer is unavailable.
+
+From the public URL, verify:
+
+```sh
+curl -fsS https://hermes.basn.se/api/status | jq -e '.auth_required and .auth_providers == ["self-hosted"]'
+```
+
+Verify a signed-out browser cannot read session data. Sign in through Authentik,
+check that the callback returns to the same hostname and the cookies are
+`Secure`, and verify refresh after the access token expires. Confirm the
+renderer and its JavaScript load, chat holds a WebSocket on `/api/ws`, existing
+sessions are visible, and both the default and `desktop` profiles work. Verify
+`/api/host-terminal` is denied, `/v1/models` on `api.hermes.basn.se` requires the
+existing bearer key, and paths outside the two API routes return 404.
+
+If rolling back to the old dashboard under separate approval, keep the state
+dataset. Clear the persisted `webapp.enabled` setting in the gateway's
+`config.yaml` (set it to `false` with the gateway stopped) before starting
+the old generation: the old activation merges YAML and would otherwise retain
+the Webapp listener, which competes with the dashboard for port 9119. The
+Authentik client and redirect URI are the same in both generations.
 
 ## What runs here
 
-- `hermes-agent` and `hermes-dashboard`, with Authentik OIDC for the dashboard.
+- `hermes-agent` runs the gateway and serves the [Webapp](#gateway-webapp) with
+  Authentik OIDC.
 - A Docker-backed terminal sandbox used by the agent.
 - Firecrawl API, Playwright, NuQ PostgreSQL, Redis, and RabbitMQ containers.
 - Nginx, PostgreSQL, Redis, Prometheus exporters, ZFS, and Sanoid snapshots.
 
 ## Configured services
 
-- `hermes-agent`, `hermes-dashboard`, Nginx, PostgreSQL, Redis, and Docker.
+- `hermes-agent`, Nginx, PostgreSQL, Redis, and Docker.
 - Prometheus node and systemd exporters, OpenSSH, ZFS auto-scrub, and Sanoid.
 - The agent browser package is built from `agent-browser.nix`.
 - The standalone Home Assistant plugin is pinned and enabled declaratively;
@@ -75,7 +158,10 @@ nix shell --inputs-from . nixpkgs#python3 -c python3 tests/hermes-api.py
 same fixes and includes Firecrawl. The package installs the three patched
 modules as a local extra in the sealed uv2nix environment; the upstream
 launchers reset `PYTHONPATH`. All other modules and their path-relative
-resources stay in the upstream environment.
+resources stay in the upstream environment. The pinned package builds the
+Webapp renderer from its locked frontend dependencies and the `hermes`
+launcher sets `HERMES_WEBAPP_DIST` to the installed `share/hermes-agent/webapp_dist`.
+The gateway serves these read-only assets directly from the package.
 
 ### Local patch validation
 
@@ -156,14 +242,14 @@ volumes, then test a scrape through Hermes and a queued crawl.
 The default audit profile and the named `desktop` profile share the existing
 gateway (`gateway.multiplex_profiles: true`); there is no second gateway service
 or `profile use` operation. The audit image, container key, workspace, mounts,
-and messaging routes remain unchanged. Use the dashboard's profile selector,
+and messaging routes remain unchanged. Use the Webapp's profile selector,
 or run the CLI as the service user:
 
 ```sh
 sudo -u hermes -H env HOME=/var/lib/hermes HERMES_HOME=/var/lib/hermes/.hermes hermes -p desktop
 ```
 
-Desktop is dashboard/CLI-only: no messaging routes or bot credentials are
+Desktop is Webapp/CLI-only: no messaging routes or bot credentials are
 declared. `desktop-profile.nix` selectively shares the declared model/fallback,
 auxiliary, timezone, approval, security, and compression policy, not the default
 profile's complete config. Provider login uses Hermes's supported per-provider
@@ -193,7 +279,7 @@ maps deep-merge, lists replace, unknown runtime keys remain, and unchanged confi
 is not rewritten. Removing a declared key does **not** remove old runtime values;
 review/remove such leftovers explicitly. No auth, environment, database, cron,
 or workspace state is overwritten or recursively chowned. Avoid simultaneous
-dashboard config edits during activation; its provisioning lock only serializes
+Webapp config edits during activation; its provisioning lock only serializes
 provisioning runs, not arbitrary runtime writers.
 
 Upstream `profiles/.deleted/desktop` and `desktop/gateway.parked` markers are
@@ -366,13 +452,8 @@ sudo nixos-install --flake git+https://codeberg.org/basn/nixos#hermes
 
 ## Required interactive bootstrap
 
-Create an Authentik public OAuth2/OIDC provider:
-
-- Client ID: `hermes-dashboard`
-- Issuer: `https://auth.basn.se/application/o/hermes/`
-- Redirect URI: `https://hermes.basn.se/auth/callback`
-- Authorization code flow with PKCE S256
-- Scopes: `openid profile email`
+Set up the Authentik provider as described in
+[Authentik prerequisites and cutover](#authentik-prerequisites-and-cutover).
 
 Authenticate the system Hermes instance to the ChatGPT Codex provider:
 
@@ -386,15 +467,15 @@ sudo -u hermes -H env \
 Then restart the gateway:
 
 ```sh
-sudo systemctl restart hermes-agent hermes-dashboard
+sudo systemctl restart hermes-agent
 ```
 
 ## Checks
 
 ```sh
-systemctl status hermes-agent hermes-dashboard docker
+systemctl status hermes-agent docker
 sudo -u hermes -H env HOME=/var/lib/hermes HERMES_HOME=/var/lib/hermes/.hermes hermes doctor
-curl -s http://127.0.0.1:9119/api/status | jq
+curl -fsS https://hermes.basn.se/api/status | jq
 docker ps --filter label=hermes-agent=1
 zfs list osdisk/hermes
 zfs list -t snapshot -r osdisk/hermes
@@ -560,8 +641,8 @@ This does not enable scheduling in the separate desktop profile or relax approva
 
 Manual approvals remain enabled. The response window is 300 seconds; cron and
 unattended approval requests deny rather than wait for an absent operator.
-No Python, shell, or `execute_code` wildcard is allowlisted. In the dashboard's
-embedded TUI or terminal TUI, review the approval card and choose **Once**. In a
+No Python, shell, or `execute_code` wildcard is allowlisted. In the Webapp
+chat or terminal TUI, review the approval card and choose **Once**. In a
 messaging session, approve the pending request in that same conversation.
 An unanswered request or explicit denial must not be retried through another
 tool. A standalone Python import of a Hermes tool is not a complete interactive
