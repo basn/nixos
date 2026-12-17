@@ -164,10 +164,16 @@ persisted state. Repository image-pin changes do not perform that live backup.
 
 ## Authentik 2026.11 upgrade preflight
 
-The [2026.11.0 release](https://github.com/goauthentik/authentik/releases/tag/version/2026.11.0)
-is the next stable series after 2026.8.7. Server and worker use the same
-official GHCR image index, verified on 2026-12-04 against the registry and a
-local SHA-256, including the Linux amd64 and arm64 manifests and image configs.
+Server and worker are pinned to the same official GHCR image index for
+[2026.11.1](https://github.com/goauthentik/authentik/releases/tag/version/2026.11.1).
+On 2026-12-17, the index, Linux amd64 and arm64 manifests, and image configs
+were verified by SHA-256. GitHub's signed release attestation links the index
+to the release commit. The
+[patch notes](https://version-2026-11.goauthentik.io/releases/2026.11/#fixed-in-2026111)
+cover fixes to flow stage ordering, application dashboard caching, and outpost
+reconnects, among other changes.
+
+The 2026.11 series is the next stable series after 2026.8.7.
 Read the [upstream breaking changes](https://version-2026-11.goauthentik.io/releases/2026.11/#breaking-changes)
 before any push that could auto-deploy this upgrade.
 
