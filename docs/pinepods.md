@@ -1,7 +1,7 @@
 # PinePods
 
 PinePods 0.9.2 is configured on `bandit` as three rootful Podman containers: PinePods,
-PostgreSQL 18.7, and non-persistent Valkey 8.1.13. The images are version and
+PostgreSQL 18.7, and non-persistent Valkey 9.2.2. The images are version and
 multi-architecture manifest digest pinned in
 `machines/bandit/services/pinepods.nix`. PostgreSQL and Valkey are on the
 private `pinepods` Podman network and publish no host ports.
@@ -11,11 +11,31 @@ The PostgreSQL 18.7-alpine pin was refreshed on 2026-12-18 against the official
 digest matches a locally calculated SHA-256 and includes a verified linux/amd64
 manifest and image configuration. The rebuild uses Alpine 3.25 and retains
 PostgreSQL 18.7, Bandit's PGDATA and the Alpine PostgreSQL UID/GID `70:70`.
-On 2026-12-18, Valkey 8.1.13-alpine remained the latest 8.1 Alpine tag in the
-official [Valkey](https://hub.docker.com/r/valkey/valkey) Docker Hub repository.
-PinePods 0.9.2 remained the latest stable GitHub release. The existing pinned
-digests match both Docker Hub tags, and their Linux/amd64 manifests and image
-configurations were hash-verified.
+The PinePods 0.9.2 pin also matches its Docker Hub tag, with its index,
+Linux/amd64 manifest, and image configuration hash-verified.
+
+## Upgrading Valkey to 9.2.2
+
+On 2026-12-18, `9.2.2-alpine` was the latest stable Alpine release in the
+official [Valkey](https://hub.docker.com/r/valkey/valkey) Docker Hub repository
+and matched the `9-alpine` tag. The index, Linux/amd64 manifest, and image
+configuration were hash-verified. The image retains `valkey-server`,
+`valkey-cli`, and TCP port 6379. PinePods 0.9.2's
+[upstream Compose example](https://github.com/madeofpendletonwool/PinePods/blob/0.9.2/deployment/docker/compose-files/docker-compose-postgres/docker-compose.yml)
+still uses Valkey 8. The 0.9.2 Redis client uses standard commands for key
+expiry, atomic OIDC state consumption (`GETDEL`), sets, and pub/sub; the
+[Valkey 9.2.2 release notes](https://github.com/valkey-io/valkey/blob/9.2.2/00-RELEASENOTES)
+and source review found no required connection or command changes for Bandit.
+
+Bandit disables RDB snapshots (`--save ""`) and AOF (`--appendonly no`) and
+mounts no Valkey data volume. Upgrading or rolling back starts with empty
+Valkey state, so no RDB or AOF migration is needed. PostgreSQL and downloaded
+media are unaffected. Replacing the container clears pending login state,
+task history, in-app notifications, and now-playing state; finish active
+imports and refreshes before switching.
+After an authorized deployment, check the Valkey `PING`, PinePods
+`/api/health`, a fresh Authentik sign-in, and live task progress. These checks
+are still pending against the running stack.
 
 ## PostgreSQL 18.7 maintenance gate
 

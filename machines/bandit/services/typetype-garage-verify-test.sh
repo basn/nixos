@@ -40,17 +40,20 @@ case "$*" in
       unavailable) exit 124 ;;
       invalid) printf 'Unexpected layout output\n'; exit 0 ;;
       empty) printf 'Current cluster layout version: 0\n'; exit 0 ;;
+      no-roles) printf 'No nodes currently have a role in the cluster.\n' ;;
       duplicate) printf 'Current cluster layout version: 2\n' ;;
     esac
     printf 'Current cluster layout version: 1\n'
     ;;
   'bucket info typetype-downloads')
     [[ $TEST_CASE != no-bucket ]] || exit 1
-    printf 'Permissions  Access key  Local aliases\n'
+    printf '==== KEYS FOR THIS BUCKET ====\n'
+    printf 'Permissions  Access key                              Local aliases\n'
     case "$TEST_CASE" in
       no-grant) ;;
-      partial-grant) printf 'RW-  %s  downloader\n' "$TEST_KEY" ;;
-      *) printf 'RWO  %s  downloader\n' "$TEST_KEY" ;;
+      partial-grant) printf 'RW           %s  downloader\n' "$TEST_KEY" ;;
+      duplicate-grant) printf 'RWO          %s  downloader\n' "$TEST_KEY" "$TEST_KEY" ;;
+      *) printf 'RWO          %s  downloader\n' "$TEST_KEY" ;;
     esac
     ;;
   *) exit 99 ;;
@@ -80,8 +83,10 @@ check delayed 0 2 1
 check unavailable 1 20 0
 check invalid 1 1 0
 check empty 1 1 0
+check no-roles 1 1 0
 check duplicate 1 1 0
 check no-bucket 1 1 1
 check no-grant 1 1 1
 check partial-grant 1 1 1
+check duplicate-grant 1 1 1
 printf 'TypeType Garage verification tests passed\n'

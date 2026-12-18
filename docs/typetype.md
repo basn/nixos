@@ -2,16 +2,15 @@
 
 **Live migration performed with explicit authorization on 2026-11-08.**
 Runtime/data/security checks passed; the user subsequently confirmed authenticated
-application functionality works. See the execution record below. This migration does not repoint
-auto-upgrades or upgrade images. Both hosts' auto-upgrades remain paused.
-Do not independently deploy the old configuration or initialize an empty
-destination. The following preparation/checklist sections describe the plan.
+application functionality works. See the execution record below. That cutover
+did not repoint auto-upgrades or upgrade images. Both hosts' auto-upgrades were
+left paused. For the pending container upgrade, follow the rollout below.
 
-## Prepared topology
+## Topology
 
 - Bandit owns the seven pinned TypeType containers: web, server, token,
-  downloader, PostgreSQL, Dragonfly, and Garage. Image versions, internal
-  ports, and the public origin `https://tube.basn.se` are unchanged.
+  downloader, PostgreSQL, Dragonfly, and Garage. The public origin is
+  `https://tube.basn.se`.
 - Services retains public TLS and strict Authentik authentication, forwarding
   incoming application `Authorization` (not Authentik's replacement token).
   It relays to `http://192.168.180.10:80` with the original Host.
@@ -25,22 +24,87 @@ destination. The following preparation/checklist sections describe the plan.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
 
-## Repository pin refresh — 2026-12-18
+## Pending rollout — TypeType Go 1.23.0, Garage 2.6.0, Dragonfly 2.2.1
 
-The four application images stay together on TypeType 1.22.0. This was the
-last Kotlin release; [TypeType 1.23.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.23.0)
-ships only the Go server. The archived Kotlin server no longer receives
-security updates. Upgrade the application suite only as part of the
-[Go server migration](https://typetype-video.github.io/Docs-TypeType/self-hosting/migrate-to-go).
-Dragonfly stays on 1.40.2, the latest 1.x tag; moving to 2.x is a separate
-compatibility change.
+All four TypeType images move together to
+[1.23.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.23.0);
+the server image is now `typetype-server-go`. Kotlin 1.22.0 was the last
+supported Kotlin release. The registry tag digests, Linux/amd64 manifests and
+image configurations were hash-verified on 2026-12-18 for all seven images.
+This is a repository change only.
 
-The official PostgreSQL 17.12 image is refreshed to the current Debian Trixie
-rebuild under the same tag. The registry index digest, Linux/amd64 manifest,
-and image configuration were hash-verified. PostgreSQL's data path and major
-version stay the same.
+- [Go migration](https://typetype-video.github.io/Docs-TypeType/self-hosting/migrate-to-go):
+  Go accepts the existing JDBC PostgreSQL URL and uses the existing database.
+  On first startup it runs schema updates, including creating `go_schema_state`.
+  The web unit waits for the Go image's shell-free
+  `/ko-app/typetype-server health` probe. Bandit's relay, Services' strict
+  Authentik and application Authorization forwarding remain in place.
+- The Go server reads the existing SOPS dotenv values from its environment as
+  UID 65532; the dotenv file is not mounted as a directory of individual
+  secrets. Keep all existing database, application auth and encryption values,
+  including `JWT_SECRET` and `YOUTUBE_SESSION_ENCRYPTION_KEY` if configured.
+  YouTube remote login remains disabled. No plugin key is provisioned; account
+  plugins remain unavailable without `PLUGIN_SECRET_ENCRYPTION_KEY`. Optional
+  Live and Twitch services remain disabled.
+- [Garage 2.6.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.6.0)
+  includes the [2.5.0 resync queue migration](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.5.0).
+  Garage migrates its existing SQLite metadata automatically at startup; no
+  `garage migrate` command is needed. **Once it has started, do not run 2.4.1
+  against the upgraded metadata.** Garage 2.5.0 also requires **owner**
+  permission for bucket lifecycle calls. Startup verifies the existing
+  `typetype-downloads` bucket and the downloader key's R/W/O permissions.
+  The S3 endpoint remains private; no Garage admin UI or listener is enabled.
+- TypeType 1.23.0 ships with Dragonfly 2.2.0; Bandit uses its patch release
+  [2.2.1](https://github.com/dragonflydb/dragonfly/releases/tag/v2.2.1).
+  Dragonfly starts with an empty cache and returns `PONG` before dependents start.
+  On-disk snapshots and the image's anonymous `/data` volume are disabled.
+- TypeType 1.23.0 still ships PostgreSQL **17.12**. Bandit already pins the
+  verified official Debian Trixie rebuild for that tag, so no database image
+  change is needed. PostgreSQL 18 and 19 are separate major upgrades outside
+  the upstream stack's documented configuration. Startup checks for an existing
+  PostgreSQL 17 cluster and the `users` and `downloader_jobs` tables in the two
+  databases. It does not initialize fresh storage or create a missing database.
 
-## Earlier repository update — TypeType 1.22.0
+### Upgrade procedure
+
+1. Keep Bandit's auto-upgrade paused and arrange a maintenance window. Rehearse
+   the upgrade and rollback against an isolated, restored copy of the current
+   stores. Follow the [rollout gates](#typetype-rollout-gates). Confirm the
+   stored auth and encryption configuration will carry over as dotenv values;
+   never rotate these keys as part of the migration.
+2. Quiesce public ingress, drain the downloader queue (or explicitly accept
+   in-flight and queued job loss), and stop the application writers. Verify
+   Garage health against the old version while it is still running. Create and
+   verify logical dumps of both PostgreSQL databases and globals. Then stop
+   PostgreSQL, Garage and Dragonfly, and take a verified **cold** snapshot or
+   backup of all of `data/typetype` at that same cutover point.
+3. Only after verifying the backup and the existing mounted storage, create the
+   approval file on Bandit before the authorized switch:
+
+   ```sh
+   sudo -n install -m 0600 /dev/null /data/typetype/.garage-resync-v2-approved
+   ```
+
+   The Garage unit requires this file as well as its existing SQLite database,
+   layout, node identity and object directory. Leave the file on the upgraded
+   dataset for normal restarts. A whole-dataset restore to the pre-upgrade
+   snapshot also rolls back the marker. When restoring by file copy, ensure
+   the marker is absent unless a new upgrade has been approved.
+4. Activate the approved Bandit generation while ingress is still quiesced.
+   Verify all seven units, `sudo -n podman exec typetype-server /ko-app/typetype-server health`,
+   readiness of both databases and Garage, and all five loopback version
+   endpoints (`/api/version` and `/api/version/{web,server,token,downloader}`).
+   They should report 1.23.0. Before ending the maintenance window, verify
+   strict unauthenticated denial/redirect and authenticated login, existing
+   history and playlists, playback/seek, event delivery, and the full download
+   lifecycle through `https://tube.basn.se`. Test linked accounts if used.
+5. To roll back, quiesce ingress and stop the entire stack before changing
+   generations. Preserve and reconcile post-upgrade writes or explicitly
+   accept their loss. Restore the complete pre-upgrade storage set before
+   activating the old generation, including Garage metadata **and** objects.
+   A generation rollback alone would start old Garage on incompatible data.
+
+## Historical repository update — TypeType 1.22.0
 
 Bandit's web, Kotlin server, token, and downloader image pins move together from
 1.21.0 to [1.22.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.22.0).
@@ -190,13 +254,13 @@ encryption is enabled, its encryption root is the intended parent, and its
 key is available. Do not create child datasets: `postgres`, `garage-meta`,
 and `garage-data` are ordinary directories within that parent dataset.
 
-The declaration alone neither creates nor encrypts a dataset. The storage
-service requires the mount and checks the exact `findmnt` identity
-`data/typetype zfs` at `/data/typetype` before creating directories. Missing,
-wrong, stacked, or unreadable mounts fail closed. Both persistent containers
-also require the storage service and mount, repeat the guard before startup,
-and bind their lifetime to the mount. The identity guard does not verify ZFS
-encryption properties; those must be checked before cutover.
+The declaration neither creates nor encrypts a dataset. The storage service
+requires the mount and checks the exact `findmnt` identity `data/typetype zfs`
+at `/data/typetype`. Missing, wrong, stacked, or unreadable mounts fail closed.
+Both persistent containers require the storage service and mount, repeat the
+mount and data checks before startup, and bind their lifetime to the mount.
+The identity guard does not verify ZFS encryption properties; check those
+before cutover.
 
 | Source retained on Services | Destination on Bandit | Owner/mode |
 | --- | --- | --- |
@@ -205,9 +269,9 @@ encryption properties; those must be checked before cutover.
 | `/docker/typetype/garage-meta` | `/data/typetype/garage-meta` | root:root 0750 |
 | `/docker/typetype/garage-data` | `/data/typetype/garage-data` | root:root 0750 |
 
-Preparation sets only directory-root permissions, without recursive chown or
-Podman's `:U` relabeling of ownership. A later copy must preserve numeric
-ownership, permissions, and PostgreSQL/Garage contents consistently.
+The original preparation set directory-root permissions. Current startup
+expects restored directories to exist. Copies and restores must preserve the
+numeric ownership, permissions and PostgreSQL/Garage contents consistently.
 
 ## Network verification
 
@@ -263,6 +327,7 @@ or explicitly accept that loss before rollback. Never run both writer sets.
 bash machines/bandit/services/typetype-storage-guard-test.sh machines/bandit/services/typetype-storage-guard.sh
 bash machines/bandit/services/typetype-garage-verify-test.sh machines/bandit/services/typetype-garage-verify.sh
 nix build .#nixosConfigurations.bandit.config.system.build.typetypeStorageGuardTest --no-link --no-update-lock-file
+nix build .#nixosConfigurations.bandit.config.system.build.typetypeGarageVerifyTest --no-link --no-update-lock-file
 nix build .#nixosConfigurations.bandit.config.system.build.typetypeDownloaderEnvTest --no-link --no-update-lock-file
 nixfmt --check machines/bandit/configuration.nix machines/bandit/sops.nix machines/bandit/services/typetype.nix machines/bandit/services/nginx.nix machines/services/configuration.nix machines/services/sops.nix machines/services/services/nginx.nix
 git diff --check

@@ -34,6 +34,8 @@ done
 layout_version=
 layout_line='^Current cluster layout version:[[:blank:]]+([1-9][0-9]*)[[:blank:]]*$'
 while IFS= read -r line; do
+  [[ $line != 'No nodes currently have a role in the cluster.' ]] ||
+    fail 'the active layout has no storage nodes'
   [[ $line == "Current cluster layout version:"* ]] || continue
   [[ -z $layout_version && $line =~ $layout_line ]] ||
     fail 'expected one applied cluster layout version'

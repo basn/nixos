@@ -1,10 +1,14 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
 let
   typetypeSecrets = config.sops.secrets.typetype.path;
+  typetypeStorageGuard = pkgs.writeShellScript "typetype-storage-guard" (
+    builtins.readFile ./typetype-storage-guard.sh
+  );
   typetypeDownloaderEnv = "/run/typetype-downloader/s3.env";
   # Generate aliases until sops-nix supports selecting dotenv keys.
   typetypeDownloaderEnvScript = pkgs.writeShellScript "typetype-downloader-env" ''
@@ -162,19 +166,17 @@ in
     touch "$out"
   '';
 
+  system.build.typetypeGarageVerifyTest = pkgs.runCommand "typetype-garage-verify-test" { } ''
+    ${pkgs.bash}/bin/bash ${./typetype-garage-verify-test.sh} ${./typetype-garage-verify.sh}
+    touch "$out"
+  '';
+
   systemd.services.typetype-storage = {
-    description = "Prepare TypeType storage on its destination dataset";
+    description = "Verify the TypeType dataset mount";
     unitConfig.RequiresMountsFor = [ "/data/typetype" ];
     serviceConfig.Type = "oneshot";
-    path = [
-      pkgs.util-linux
-      pkgs.coreutils
-    ];
-    script = builtins.readFile ./typetype-storage-guard.sh + ''
-      install -d -m 0750 -o root -g root /data/typetype
-      install -d -m 0700 -o 999 -g 0 /data/typetype/postgres
-      install -d -m 0750 -o root -g root /data/typetype/garage-meta /data/typetype/garage-data
-    '';
+    path = [ pkgs.util-linux ];
+    script = "exec ${typetypeStorageGuard}";
   };
 
   systemd.services.typetype-network = {
@@ -195,7 +197,7 @@ in
   };
 
   systemd.services.typetype-postgres-init = {
-    description = "Initialize the TypeType downloader database";
+    description = "Verify the existing TypeType PostgreSQL databases";
     requiredBy = [
       "podman-typetype-server.service"
       "podman-typetype-downloader.service"
@@ -205,25 +207,37 @@ in
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      TimeoutStartSec = "90s";
     };
     path = [
       config.virtualisation.podman.package
-      pkgs.gnugrep
+      pkgs.coreutils
     ];
     script = ''
-      set -a
-      . ${typetypeSecrets}
-      set +a
-      until podman exec -e PGPASSWORD="$POSTGRES_PASSWORD" typetype-postgres \
-        pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do
+      # Use TCP so the probe cannot pass against the image's temporary init server.
+      postgres_check() {
+        timeout --kill-after=1s 2s podman exec typetype-postgres sh -ec '
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          exec psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$1" -v ON_ERROR_STOP=1 -Atc "$2"
+        ' sh "$1" "$2" 2>/dev/null
+      }
+
+      for attempt in {1..20}; do
+        if postgres_check typetype 'SELECT 1' > /dev/null; then
+          break
+        fi
+        if [ "$attempt" -eq 20 ]; then
+          echo 'TypeType PostgreSQL did not accept connections to typetype' >&2
+          exit 1
+        fi
         sleep 1
       done
-      if ! podman exec -e PGPASSWORD="$POSTGRES_PASSWORD" typetype-postgres \
-        psql -U typetype -d "$POSTGRES_DB" -tAc \
-        "SELECT 1 FROM pg_database WHERE datname='typetype_downloader'" | grep -qx 1; then
-        podman exec -e PGPASSWORD="$POSTGRES_PASSWORD" typetype-postgres \
-          psql -U typetype -d "$POSTGRES_DB" -c \
-          "CREATE DATABASE typetype_downloader"
+
+      if ! users=$(postgres_check typetype "SELECT to_regclass('public.users') IS NOT NULL") ||
+        ! jobs=$(postgres_check typetype_downloader "SELECT to_regclass('public.downloader_jobs') IS NOT NULL") ||
+        [ "$users" != t ] || [ "$jobs" != t ]; then
+        echo 'TypeType PostgreSQL schema is incomplete; verify both restored databases before starting' >&2
+        exit 1
       fi
     '';
   };
@@ -251,7 +265,7 @@ in
     backend = "podman";
     containers = {
       typetype = {
-        image = "ghcr.io/typetype-video/typetype:1.22.0@sha256:b2161d6b226cb197faf935ce27287e203cffb44e43150d851d1f61d52d34c563";
+        image = "ghcr.io/typetype-video/typetype:1.23.0@sha256:ac22f0c64298b472527ce98ac4b569b5eb0f5bb623233a171f7902264cc416f0";
         networks = [ "typetype" ];
         ports = [ "127.0.0.1:18082:80" ];
         volumes = [ "${typetypeNginx}:/etc/nginx/templates/default.conf.template:ro" ];
@@ -259,23 +273,26 @@ in
       };
 
       typetype-server = {
-        image = "ghcr.io/typetype-video/typetype-server:1.22.0@sha256:6a98056bcc46f61b56bc5365e3e0cf8817f75eaf9642aa8e9aa42d686a64c16c";
+        image = "ghcr.io/typetype-video/typetype-server-go:1.23.0@sha256:0ae7573a027cbe74043d4e1a6ccad7eca91bb894a90bf2afd745ac6e0a2687e1";
         networks = [ "typetype" ];
+        podman.sdnotify = "healthy";
+        extraOptions = [
+          ''--health-cmd=["/ko-app/typetype-server","health"]''
+          "--health-interval=5s"
+          "--health-timeout=3s"
+        ];
         environment = {
           ALLOWED_ORIGINS = "https://tube.basn.se";
           DATABASE_URL = "jdbc:postgresql://typetype-postgres:5432/typetype";
           DATABASE_USER = "typetype";
           DRAGONFLY_URL = "redis://typetype-dragonfly:6379";
           DOWNLOADER_SERVICE_URL = "http://typetype-downloader:18093";
-          JAVA_TOOL_OPTIONS = "-Xmx2g";
+          SUBTITLE_SERVICE_URL = "http://typetype-token:8081";
           YOUTUBE_REMOTE_LOGIN_ENABLED = "false";
           YOUTUBE_REMOTE_LOGIN_SERVICE_URL = "http://typetype-token:8081";
           YOUTUBE_REMOTE_LOGIN_CALLBACK_BASE_URL = "http://typetype-server:8080";
-          YOUTUBE_REMOTE_LOGIN_INTERNAL_TOKEN_FILE = "/run/typetype-secrets/youtube_remote_login_internal_token";
-          YOUTUBE_SESSION_ENCRYPTION_KEY_FILE = "/run/typetype-secrets/youtube_session_encryption_key";
         };
         environmentFiles = [ typetypeSecrets ];
-        volumes = [ "${typetypeSecrets}:/run/typetype-secrets:ro" ];
         dependsOn = [
           "typetype-postgres"
           "typetype-dragonfly"
@@ -285,7 +302,7 @@ in
       };
 
       typetype-downloader = {
-        image = "ghcr.io/typetype-video/typetype-downloader:1.22.0@sha256:ff3cd39b18d5dcb2c52afbb766d35b878865d4bc246bd30efc809fcd808e23dc";
+        image = "ghcr.io/typetype-video/typetype-downloader:1.23.0@sha256:fb9f2ea3c0f8f5574ab57706b0298974d06e1b70c56cc1ce9df3d092e7accdfc";
         networks = [ "typetype" ];
         environment = {
           HTTP_PORT = "18093";
@@ -319,17 +336,15 @@ in
       };
 
       typetype-token = {
-        image = "ghcr.io/typetype-video/typetype-token:1.22.0@sha256:b08dcbb00f40d64177a90910ac83bfe8ce496f71dd786ad506d2ca1fa2e7de36";
+        image = "ghcr.io/typetype-video/typetype-token:1.23.0@sha256:44d2bddeb46baaacf15b0fcee2ba640da836aa34a3b36f97e4670a4fa786b09b";
         networks = [ "typetype" ];
         extraOptions = [ "--ipc=host" ];
         environment = {
           NODE_ENV = "production";
           YOUTUBE_REMOTE_LOGIN_ENABLED = "false";
-          YOUTUBE_REMOTE_LOGIN_INTERNAL_TOKEN_FILE = "/run/typetype-secrets/youtube_remote_login_internal_token";
           YOUTUBE_REMOTE_LOGIN_CALLBACK_ORIGIN = "http://typetype-server:8080";
         };
         environmentFiles = [ typetypeSecrets ];
-        volumes = [ "${typetypeSecrets}:/run/typetype-secrets:ro" ];
       };
 
       typetype-postgres = {
@@ -344,16 +359,22 @@ in
       };
 
       typetype-dragonfly = {
-        image = "docker.dragonflydb.io/dragonflydb/dragonfly:v1.40.2@sha256:18afa43e911f1dff18c7d1eb452361876d9702bb1cdff5c5d75c69617a4065c9";
+        image = "docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.1@sha256:5fb33b152ccf54d304e1914cb6b94e0a18f06a70140762f50ed51a63de49c858";
         networks = [ "typetype" ];
+        podman.sdnotify = "healthy";
+        # This cache and queue are intentionally ephemeral across container replacement.
+        cmd = [ "--dbfilename=" ];
         extraOptions = [
           "--ulimit=memlock=-1"
-          "--health-start-period=10s"
+          "--image-volume=ignore"
+          "--health-cmd=redis-cli ping | grep -qx PONG"
+          "--health-interval=5s"
+          "--health-timeout=3s"
         ];
       };
 
       typetype-garage = {
-        image = "docker.io/dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020";
+        image = "docker.io/dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013";
         networks = [ "typetype" ];
         environmentFiles = [ typetypeSecrets ];
         volumes = [
@@ -371,6 +392,7 @@ in
   };
 
   systemd.services.podman-typetype-server = {
+    serviceConfig.TimeoutStartSec = lib.mkForce "5min";
     requires = [
       "typetype-network.service"
       "typetype-postgres-init.service"
@@ -420,10 +442,11 @@ in
     ];
     bindsTo = [ "data-typetype.mount" ];
     unitConfig.RequiresMountsFor = [ "/data/typetype" ];
-    preStart = builtins.readFile ./typetype-storage-guard.sh;
+    preStart = "${typetypeStorageGuard} postgres";
   };
 
   systemd.services.podman-typetype-dragonfly = {
+    serviceConfig.TimeoutStartSec = lib.mkForce "2min";
     requires = [ "typetype-network.service" ];
     after = [ "typetype-network.service" ];
   };
@@ -440,6 +463,6 @@ in
     ];
     bindsTo = [ "data-typetype.mount" ];
     unitConfig.RequiresMountsFor = [ "/data/typetype" ];
-    preStart = builtins.readFile ./typetype-storage-guard.sh;
+    preStart = "${typetypeStorageGuard} garage";
   };
 }

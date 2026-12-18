@@ -8,7 +8,7 @@ let
   networkName = "pinepods";
   pinepodsImage = "docker.io/madeofpendletonwool/pinepods:0.9.2@sha256:a0463a3a2d7762ba198f94c6aee8856feb0393594792ad0466ae4c170e4bb86c";
   postgresImage = "docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5";
-  valkeyImage = "docker.io/valkey/valkey:8.1.13-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f";
+  valkeyImage = "docker.io/valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a";
 
   # Work around Podman's immediate healthcheck failing its transient systemd
   # unit during startup, causing NixOS activation to fail despite the image's

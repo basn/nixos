@@ -9,7 +9,7 @@ import sys
 import urllib.request
 
 MODEL = "Qwen/Qwen4-35B-A3B"
-REVISION = "849378c8db0d4537b7c6731738147378729d8920"
+REVISION = "c93e56b88723044caa5fb44d752795e41f7a0cc8"
 SHARDS = {f"model-{i:05d}-of-00033.safetensors" for i in range(1, 34)}
 TREE = f"https://huggingface.co/api/models/{MODEL}/tree/{REVISION}?recursive=true&expand=false"
 

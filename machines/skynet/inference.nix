@@ -1,7 +1,7 @@
 { config, pkgs, ... }:
 let
   model = "Qwen/Qwen4-35B-A3B";
-  revision = "849378c8db0d4537b7c6731738147378729d8920";
+  revision = "c93e56b88723044caa5fb44d752795e41f7a0cc8";
   checkpoint = "/var/lib/skynet-qwen4-bf16/${revision}";
 in
 {

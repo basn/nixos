@@ -45,25 +45,59 @@ TypeType's public TLS/auth ingress remains here and relays to Bandit; the
 completed cold cutover, user-reported functionality and auto-upgrade pause are documented in
 [`../../docs/typetype.md`](../../docs/typetype.md).
 
-Network Optimizer and its companion speed-test image are pinned to 2.11.5.
-Upstream supports a direct in-place Docker update to
-[2.12.3](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.3),
-with migrations applied at startup. The pair stays at 2.11.5 because the update
-can overwrite persisted settings: [2.11.6](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.6)
-replaces custom labels on UniFi-discovered device targets, and a
-[floor-plan migration](https://github.com/Ozark-Connect/NetworkOptimizer/blob/v2.12.3/src/NetworkOptimizer.Storage/Migrations/20261201090000_ClearImportedWallBands.cs)
-clears legacy wall-height bands without a reverse migration. Manually added
-targets are unaffected. For a future upgrade, also check whether any sites
-need to re-accept a Change Control baseline. Version 2.11.6 can replace an
-Automatic Blocking policy that references a missing list, and 2.12.3 assigns
-missing rule order to existing Change Control DNS redirects on UniFi Network
-11.1.
-Both GHCR index digests and Linux/amd64 manifest/configuration checks were
-independently verified on 2026-11-18. The
+## Network Optimizer 2.12.3 upgrade
+
+Network Optimizer and its companion speed-test image are pinned to
+[2.12.3](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.3).
+Both GHCR indexes, Linux/amd64 manifests and image configs were checked by
+SHA-256 on 2026-12-18 and match the release revision. The application still
+binds to loopback port 8042 behind Authentik at `network.basn.se`; speed-test
+still publishes only `127.0.0.1:3005`. The data and log paths and read-only
+SSH-key mount are unchanged.
+
+Upstream supports a direct in-place container upgrade from 2.11.5. Before
+deployment, verify recovery from a backup of `/docker/networkoptimizer` and
+any external monitoring datastore in use. The application migrates persisted
+state at startup; restoring the prior image alone cannot undo data or gateway
+changes. Review these effects for the sites in use:
+
+- [2.11.6](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.6)
+  replaces custom labels on UniFi-discovered device targets once. Record those
+  labels if needed; manually added targets keep theirs. Automatic Blocking can
+  replace a gateway policy that references a missing UniFi list.
+- [2.12.0](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.0)
+  backfills 14 days of LAN Health from recorded data on first start, adding
+  InfluxDB load. Security Audit history and PDFs now default to 90-day
+  retention, with the latest audit kept. The
+  [floor-plan migration](https://github.com/Ozark-Connect/NetworkOptimizer/blob/v2.12.3/src/NetworkOptimizer.Storage/Migrations/20261201090000_ClearImportedWallBands.cs)
+  clears legacy wall-height bands on wall segments without a reverse
+  migration; doors, windows and guardrails keep theirs. Re-import or set
+  the height again where needed.
+- [2.12.1](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.1)
+  corrects the buckets used by secondary sites when the main site uses custom
+  InfluxDB bucket names. Historical points in the default buckets stay there.
+  [2.12.2](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.2)
+  changes the default periodic UniFi block-list update interval to two hours
+  on sites without an On-Gateway Agent; **Update UniFi Network every** still
+  controls it per site.
+- 2.12.3 moves existing **Fast** firmware rollout and Autopilot pace settings
+  to **Balanced** because the new **Fast** can reboot an entire Wi-Fi wave at
+  once. It also lowers stored unsigned blocked incoming medium-risk flow
+  events from High to Low and assigns missing rule order to existing Change
+  Control DNS redirects while a site is on UniFi Network 11.1. Review the Audit
+  Log and re-accept any Change Control baseline that did not stick. Review
+  gateway settings and authorize any applicable automatic UniFi policy or NAT
+  writes before deployment.
+
+After an authorized deployment, verify both containers, the authenticated UI,
+persisted state, speed tests, RTT/traceroute results and enabled blocking
+policies. The optional 2.12.3 On-Site/On-Gateway Agent upgrade is a separate
+operation.
+
+Earlier 2.11 upgrade context: the
 [2.11.5 release](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.5)
 adds Path Map and fixes monitoring, Change Control, SQM and audit behavior.
-Release-tag container configuration is unchanged; startup adds nullable route
-history columns to persisted state. Back up and verify recovery before deployment.
+Startup adds nullable route history columns to persisted state.
 Previously acknowledged **Threat: Actively Targeted Port Forward** findings
 must be acknowledged once more after upgrading. The optional On-Site/On-Gateway
 Agent update mitigates Live Traffic out-of-memory failures on EFG/UDM-Beast;
@@ -90,9 +124,6 @@ deploy shaping without separate authorization (the first Adaptive SQM deploy
 after upgrading can drop packets on every WAN for about a second). Review the
 default-enabled per-site Live Traffic/DNS capture setting before upgrading an
 On-Gateway Agent; flows and lookups are held in memory while the page is open.
-After an authorized deployment, verify both containers, authenticated UI,
-persisted state, speed tests, RTT/traceroute results and any enabled blocking
-policies. No deployment or runtime compatibility is established by these pins.
 
 Earlier upgrade context: the
 [2.10.7 release notes](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.10.7)
@@ -168,14 +199,37 @@ ESP change on the guest:
 
 ## Container upgrade backups
 
-`tank/docker`, including the persisted Authentik and network optimizer state,
-is not covered by the configured ZnapZend datasets. Before deploying an image
-upgrade for either service, create and verify a recoverable backup of its
-persisted state. Repository image-pin changes do not perform that live backup.
+`tank/docker`, including the persisted Authentik, Network Optimizer and
+Red-DiscordBot state, is not covered by the configured ZnapZend datasets.
+Before deploying an image upgrade for these services, create and verify
+recoverable backups of their persisted state.
 
-Red-DiscordBot retains the existing image. The newer image changes its update
-flow to [run `redbot-update` on startup](https://github.com/PhasecoreX/docker-red-discordbot/commit/dec9805205c33516a76629ee39a439550e6be497)
-and can change the installed bot in the persisted `/docker/redbot` volume.
+## Red-DiscordBot startup update
+
+The PhasecoreX `latest` (`core-audio`) image is pinned to the Docker Hub build
+from [commit `dec9805`](https://github.com/PhasecoreX/docker-red-discordbot/commit/dec9805205c33516a76629ee39a439550e6be497).
+The index, Linux/amd64 manifest and config were checked by SHA-256 on 2026-12-18.
+The image keeps Python 3.11 and the existing `/docker/redbot` to `/data` and
+read-only local-time mounts. Preserve the existing config, bot credentials,
+settings and cogs in `/data`; if the configured datastore is external, back
+it up separately.
+
+Without a `REDBOT_VERSION` override, the default automatic-update policy now
+runs `redbot-update --no-prompt` on startup and on bot-requested restart.
+If an installed older bot lacks the native updater, the image first installs
+3.5.25. It can recreate `/data/venv` if the expected Python executable is
+missing and records the installed package version in `/data/core/.redbotversion`.
+The image digest pins the container, while the updater resolves the bot package
+at runtime; [3.5.26](https://github.com/Cog-Creators/Red-DiscordBot/releases/tag/3.5.26)
+was the current stable bot release when the image was checked. The existing
+weekly container refresh also triggers this update path. Upstream still
+supports `REDBOT_VERSION` as a pip version constraint if a fixed bot version
+is needed; this host leaves it unset.
+
+Verify Discord login, commands and loaded cogs after an authorized deployment.
+Retain the prior image digest and the full pre-upgrade data backup, including
+the virtual environment; reverting the digest alone leaves the updated bot and
+its persisted data in place.
 
 ## Authentik 2026.11 upgrade preflight
 
