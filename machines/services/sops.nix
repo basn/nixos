@@ -1,4 +1,3 @@
-{ config, ... }:
 {
   sops = {
     defaultSopsFile = ./secrets/services.yaml;
@@ -10,9 +9,6 @@
       grafana-secret-key = {
         owner = "grafana";
         restartUnits = [ "grafana.service" ];
-      };
-      freshrss-password = {
-        owner = config.services.freshrss.user;
       };
       searx = {
         sopsFile = ./secrets/searx.env;
@@ -38,6 +34,14 @@
         sopsFile = ./secrets/silo.yaml;
         mode = "0400";
         restartUnits = [ "podman-authentik-worker.service" ];
+      };
+      miniflux-oidc-client-secret = {
+        sopsFile = ./secrets/miniflux.yaml;
+        mode = "0400";
+        restartUnits = [
+          "podman-authentik-worker.service"
+          "miniflux.service"
+        ];
       };
     };
   };

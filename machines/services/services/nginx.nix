@@ -313,10 +313,11 @@ in
           proxyWebsockets = true;
         };
       };
-      "freshrss.basn.se" = authentikConfig // {
-        enableACME = true;
-        forceSSL = true;
-        locations."/" = authentikAuth;
+      # Retired hostname: reject HTTPS and return Gone on HTTP without falling
+      # through to another virtual host while DNS still points here.
+      "freshrss.basn.se" = {
+        rejectSSL = true;
+        locations."/".return = 410;
       };
       "search.basn.se" = authentikConfig // {
         enableACME = true;

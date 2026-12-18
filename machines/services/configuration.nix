@@ -27,12 +27,15 @@
     ./services/monitoring.nix
     ./services/authentik.nix
     ./services/vikunja.nix
-    ./services/freshrss.nix
+    ./services/miniflux.nix
     ./services/searx.nix
     ./services/dayzweb.nix
     ./services/network-optimizer.nix
     ./services/znapzend.nix
   ];
+  # Deploy this stage only after verifying the Authentik owner binding and policy.
+  basn.miniflux.openIngress = true;
+
   basn.hermesAudit = {
     enable = true;
     units = [ "nginx.service" ];

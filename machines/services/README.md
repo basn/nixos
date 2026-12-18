@@ -4,7 +4,7 @@ Flake output: `services`.
 
 Services is the general application host. It runs Podman workloads, Blocky,
 Nginx, Uptime Kuma, py-kms, Vaultwarden, Vikunja, the AC service, monitoring,
-Authentik, FreshRSS, SearxNG, the network optimizer, and ZnapZend. Service
+Authentik, Miniflux, SearxNG, the network optimizer, and ZnapZend. Service
 modules live in `services/`; SOPS declarations are in `sops.nix`.
 
 The Hermes API ingress `api.hermes.basn.se` proxies only the exact model-list
@@ -22,8 +22,8 @@ See the [Webapp cutover and validation](../hermes/README.md#gateway-webapp).
 
 - Podman and managed container refresh/prune jobs; Blocky; Nginx; and Uptime
   Kuma.
-- Authentik, Vaultwarden, Vikunja, FreshRSS, SearxNG, py-kms, the AC service,
-  and the network optimizer.
+- Authentik, Vaultwarden, Vikunja, native Miniflux, SearxNG,
+  py-kms, the AC service, and the network optimizer.
 - Prometheus/Grafana monitoring, ZnapZend, OpenSSH, ZFS auto-scrub, and TRIM.
 
 [`services/monitoring.nix`](services/monitoring.nix) uses Grafana from the
@@ -32,6 +32,10 @@ previously supplied by the [local backport](https://github.com/NixOS/nixpkgs/pul
 
 Vikunja deployment prerequisites, authentication policy, backup, and restore
 procedures are documented in [`../../docs/vikunja.md`](../../docs/vikunja.md).
+Native [Miniflux](services/miniflux.nix) is available at `rss.basn.se` to the
+existing `basn` account via Authentik OIDC. The `miniflux-postgres-backup.timer`
+writes daily logical dumps to `/var/lib/miniflux-backups`; these are local copies.
+The retired `freshrss.basn.se` hostname rejects HTTPS and returns HTTP 410.
 The PinePods public ingress and declarative Authentik application are documented
 in [`../../docs/pinepods.md`](../../docs/pinepods.md).
 The Muxarr public ingress and manual Authentik prerequisites are documented in

@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=https://version-2026-11.goauthentik.io/blueprints/schema.json
+version: 1
+metadata:
+  name: Miniflux
+  labels:
+    blueprints.goauthentik.io/description: Miniflux OIDC admission restricted to the confirmed basn account
+entries:
+  # Pin the initial lookup to the existing account's primary key. Reconciliation
+  # must not silently update it if the username is later assigned to someone else.
+  - model: authentik_policies_expression.expressionpolicy
+    id: miniflux-owner-admission
+    state: created
+    identifiers:
+      name: Miniflux - owner admission
+    attrs:
+      expression: !Format
+        - |
+          user = request.user
+          return user.is_authenticated and user.is_active and user.pk == %d and user.username == "basn"
+        - !Find [authentik_core.user, [username, basn], [is_active, true]]
+
+  - model: authentik_providers_oauth2.oauth2provider
+    id: miniflux-provider
+    identifiers:
+      name: Miniflux
+    attrs:
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-explicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      client_type: confidential
+      client_id: miniflux
+      client_secret: !Env MINIFLUX_OIDC_CLIENT_SECRET
+      redirect_uris:
+        - matching_mode: strict
+          url: https://rss.basn.se/oauth2/oidc/callback
+          redirect_uri_type: authorization
+      grant_types:
+        - authorization_code
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+
+  - model: authentik_core.application
+    id: miniflux-application
+    identifiers:
+      slug: miniflux
+    attrs:
+      name: Miniflux
+      provider: !KeyOf miniflux-provider
+      policy_engine_mode: all
+      meta_launch_url: https://rss.basn.se
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf miniflux-application
+      order: 0
+      policy: !KeyOf miniflux-owner-admission
+    attrs:
+      enabled: true
+      dry_run: false
+      negate: false
+      failure_result: false

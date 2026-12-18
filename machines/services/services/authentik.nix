@@ -17,6 +17,12 @@ in
     '';
     mode = "0400";
   };
+  sops.templates.authentik-miniflux-env = {
+    content = ''
+      MINIFLUX_OIDC_CLIENT_SECRET=${config.sops.placeholder.miniflux-oidc-client-secret}
+    '';
+    mode = "0400";
+  };
 
   # Use the upstream images so flake updates do not build Authentik's Node/V8
   # web assets locally.  The native PostgreSQL 14 data remains untouched as a
@@ -135,11 +141,13 @@ in
           authentikSecrets
           config.sops.templates.authentik-pinepods-env.path
           config.sops.templates.authentik-silo-env.path
+          config.sops.templates.authentik-miniflux-env.path
         ];
         volumes = [
           "/docker/authentik/media:/media:U"
           "${./authentik-blueprints/pinepods.yaml}:/blueprints/pinepods.yaml:ro"
           "${./authentik-blueprints/silo.yaml}:/blueprints/silo.yaml:ro"
+          "${./authentik-blueprints/miniflux.yaml}:/blueprints/miniflux.yaml:ro"
         ];
       };
     };
