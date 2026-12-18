@@ -19,6 +19,11 @@ in
       config = {
         BASE_URL = baseUrl;
         LISTEN_ADDR = listenAddress;
+        POLLING_FREQUENCY = 5;
+        POLLING_SCHEDULER = "entry_frequency";
+        SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL = 5;
+        SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL = 360;
+        SCHEDULER_ENTRY_FREQUENCY_FACTOR = 2;
         CREATE_ADMIN = false;
         DISABLE_HTTP_SERVICE = if openIngress then 0 else 1;
         DISABLE_LOCAL_AUTH = 1;
