@@ -137,9 +137,13 @@ Authentik client and redirect URI are the same in both generations.
 
 - `hermes-agent`, Nginx, PostgreSQL, Redis, and Docker.
 - Prometheus node and systemd exporters, OpenSSH, ZFS auto-scrub, and Sanoid.
-- The agent browser package is built from `agent-browser.nix`.
-- The standalone Home Assistant plugin is pinned and enabled declaratively;
-  runtime dependency installation remains disabled.
+- `agent-browser.nix` packages the native Linux x86_64 GNU browser CLI
+  (`@agent-browser/cli-linux-x64-gnu` 0.45.1).
+- Home Assistant plugin 2.0.5 is pinned from the
+  [NousResearch/hermes-official-plugins monorepo](https://github.com/NousResearch/hermes-official-plugins/tree/a2cd37a61a887b9f82125be046bb7e096e349610/homeassistant)
+  and enabled declaratively; runtime dependency installation remains disabled.
+  Cron notifications prefer `notify.<target>`, with a grouped `notify.notify`
+  fallback when Home Assistant reports no such service.
 - The Hermes package is temporarily patched so the left-core migration checks
   declarative `nix-managed-*` plugins by their manifest identity, matching normal
   discovery. Remove `homeassistant-plugin-presence.patch` and its module overlay
@@ -165,15 +169,16 @@ The gateway serves these read-only assets directly from the package.
 
 ### Local patch validation
 
-The locked canary is `6b22377b787febd5af6055ed1a057e9b627a0c75`, 147 commits
+The locked canary is `364f6582025d4c9c85690e1030924699f175b02d`, 489 commits
 after `v1.0.6`. `package.nix` supplies that version and distance because
 the upstream Nix package still defaults to `0.0.0`. Check both on each
 named-input update; remove the overrides when upstream stamps the correct
 release and canary metadata itself.
 
 The shared package temporarily limits Hermes's patchelf backport to
-0.19.0–0.19.2. The followed `nixpkgs-unstable` supplies 0.15.2, on which the
-unguarded backport fails ([issue #154275](https://github.com/NousResearch/hermes-agent/issues/154275)).
+0.19.0–0.19.2. The locked canary still applies the backport unconditionally.
+The followed `nixpkgs-unstable` still supplies 0.15.2, on which the unguarded
+backport fails ([issue #154275](https://github.com/NousResearch/hermes-agent/issues/154275)).
 Remove the local runtime-tool override once the pinned source contains the guard
 from [PR #152542](https://github.com/NousResearch/hermes-agent/pull/152542) or an
 equivalent upstream fix, and the package and all three host builds below pass.
@@ -216,20 +221,20 @@ build, host activation, or proof that the running service loaded this patch.
 
 ## Firecrawl image snapshot
 
-The GHCR snapshot checked on 2026-12-02 pins the Firecrawl API at `2.11.890`
-(build `30af12cd58ee342c68e839c7ed21b1a1e9e9600e`) and retains Playwright at
-`sha-8b950c45c8ca`. Both pinned digests cover `linux/amd64` and `linux/arm64`.
+The GHCR snapshot checked on 2026-12-18 pins the Firecrawl API at `2.11.977`
+(build `01f688b1a2a82bed26e4915a7ff3c5ec7708dd5b`), Playwright at
+`sha-2728749372ee`, and NuQ PostgreSQL at `sha-0a1171bba964`. All three
+pinned digests cover `linux/amd64` and `linux/arm64`.
 The API image version is published
-[from `main`](https://github.com/firecrawl/firecrawl/blob/30af12cd58ee342c68e839c7ed21b1a1e9e9600e/.github/workflows/deploy-image.yml)
+[from `main`](https://github.com/firecrawl/firecrawl/blob/01f688b1a2a82bed26e4915a7ff3c5ec7708dd5b/.github/workflows/deploy-image.yml)
 independently of the [v2.11.0 GitHub release](https://github.com/firecrawl/firecrawl/releases/tag/v2.11.0).
 
 Redis is pinned to
 `docker.io/library/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2`.
 The Docker Hub OCI index includes `linux/amd64` and `linux/arm64`.
-NuQ PostgreSQL `sha-a7a63b4bfabf` (PostgreSQL 17.11) and RabbitMQ `3-management`
-retain their existing pins. The PostgreSQL queue backend, storage, secrets,
-networking, resource limits, and Hermes client configuration are unchanged.
-The [API harness](https://github.com/firecrawl/firecrawl/blob/30af12cd58ee342c68e839c7ed21b1a1e9e9600e/apps/api/src/harness.ts)
+RabbitMQ retains its `3-management` tag. The PostgreSQL queue backend, storage,
+secrets, networking, resource limits, and Hermes client configuration are unchanged.
+The [API harness](https://github.com/firecrawl/firecrawl/blob/01f688b1a2a82bed26e4915a7ff3c5ec7708dd5b/apps/api/src/harness.ts)
 starts a dedicated extract worker only if its role is installed. Hermes's
 `web_extract` calls Firecrawl's scrape endpoint, not its extract endpoint.
 

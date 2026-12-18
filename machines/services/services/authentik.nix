@@ -49,7 +49,7 @@ in
     backend = "podman";
     containers = {
       authentik-postgres = {
-        image = "docker.io/library/postgres:17.12@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac";
+        image = "docker.io/library/postgres:17.12@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49";
         networks = [ "authentik" ];
         environment = {
           POSTGRES_DB = "authentik";
@@ -60,7 +60,7 @@ in
       };
 
       authentik-redis = {
-        image = "docker.io/library/redis:7.4.12-alpine@sha256:338fbfc036dc5517ac0b04d6de21521085935336e565f223406180e9d84166e2";
+        image = "docker.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe";
         networks = [ "authentik" ];
         cmd = [
           "redis-server"

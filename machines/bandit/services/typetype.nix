@@ -333,7 +333,7 @@ in
       };
 
       typetype-postgres = {
-        image = "docker.io/library/postgres:17.12@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac";
+        image = "docker.io/library/postgres:17.12@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49";
         networks = [ "typetype" ];
         environment = {
           POSTGRES_DB = "typetype";

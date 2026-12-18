@@ -2,11 +2,11 @@
 
 pkgs.stdenvNoCC.mkDerivation {
   pname = "agent-browser";
-  version = "0.26.0";
+  version = "0.45.1";
 
   src = pkgs.fetchurl {
-    url = "https://registry.npmjs.org/agent-browser/-/agent-browser-0.26.0.tgz";
-    hash = "sha256-ikjPQRDX3CwSwcTW0l4Lq9+jFgS1N/Bd8NyDX+L4VL8=";
+    url = "https://registry.npmjs.org/@agent-browser/cli-linux-x64-gnu/-/cli-linux-x64-gnu-0.45.1.tgz";
+    hash = "sha256-HvLt2d8cVSLMybLWjONGnheBUgUCXKQZKa7mKRp096Y=";
   };
   sourceRoot = "package";
   nativeBuildInputs = [ pkgs.autoPatchelfHook ];
@@ -14,7 +14,7 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
 
-    install -Dm755 bin/agent-browser-linux-x64 "$out/bin/agent-browser"
+    install -Dm755 bin/agent-browser "$out/bin/agent-browser"
 
     runHook postInstall
   '';

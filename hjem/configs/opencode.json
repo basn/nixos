@@ -144,7 +144,7 @@
         "-c",
         "npx",
         "-y",
-        "@robinbowes/unifi-mcp@0.2.6"
+        "@robinbowes/unifi-mcp@0.2.21"
       ],
       "environment": {
         "UNIFI_BASE_URL": "https://unifi.local",

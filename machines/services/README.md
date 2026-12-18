@@ -26,10 +26,9 @@ See the [Webapp cutover and validation](../hermes/README.md#gateway-webapp).
   and the network optimizer.
 - Prometheus/Grafana monitoring, ZnapZend, OpenSSH, ZFS auto-scrub, and TRIM.
 
-[`services/monitoring.nix`](services/monitoring.nix) temporarily backports
-Grafana 13.3.3 from [nixpkgs PR #600760](https://github.com/NixOS/nixpkgs/pull/600760)
-while the locked package is 13.3.2. Remove the override when the locked
-nixpkgs supplies Grafana 13.3.3 or later.
+[`services/monitoring.nix`](services/monitoring.nix) uses Grafana from the
+locked `nixos-26.11-small` input, which now includes 13.3.3 and the fixes
+previously supplied by the [local backport](https://github.com/NixOS/nixpkgs/pull/600760).
 
 Vikunja deployment prerequisites, authentication policy, backup, and restore
 procedures are documented in [`../../docs/vikunja.md`](../../docs/vikunja.md).
@@ -47,6 +46,18 @@ completed cold cutover, user-reported functionality and auto-upgrade pause are d
 [`../../docs/typetype.md`](../../docs/typetype.md).
 
 Network Optimizer and its companion speed-test image are pinned to 2.11.5.
+Upstream supports a direct in-place Docker update to
+[2.12.3](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.3),
+with migrations applied at startup. The pair stays at 2.11.5 because the update
+can overwrite persisted settings: [2.11.6](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.6)
+replaces custom labels on UniFi-discovered device targets, and a
+[floor-plan migration](https://github.com/Ozark-Connect/NetworkOptimizer/blob/v2.12.3/src/NetworkOptimizer.Storage/Migrations/20261201090000_ClearImportedWallBands.cs)
+clears legacy wall-height bands without a reverse migration. Manually added
+targets are unaffected. For a future upgrade, also check whether any sites
+need to re-accept a Change Control baseline. Version 2.11.6 can replace an
+Automatic Blocking policy that references a missing list, and 2.12.3 assigns
+missing rule order to existing Change Control DNS redirects on UniFi Network
+11.1.
 Both GHCR index digests and Linux/amd64 manifest/configuration checks were
 independently verified on 2026-11-18. The
 [2.11.5 release](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.5)
@@ -162,6 +173,10 @@ is not covered by the configured ZnapZend datasets. Before deploying an image
 upgrade for either service, create and verify a recoverable backup of its
 persisted state. Repository image-pin changes do not perform that live backup.
 
+Red-DiscordBot retains the existing image. The newer image changes its update
+flow to [run `redbot-update` on startup](https://github.com/PhasecoreX/docker-red-discordbot/commit/dec9805205c33516a76629ee39a439550e6be497)
+and can change the installed bot in the persisted `/docker/redbot` volume.
+
 ## Authentik 2026.11 upgrade preflight
 
 Server and worker are pinned to the same official GHCR image index for
@@ -201,15 +216,17 @@ reference changed.
 
 ## PostgreSQL security maintenance gate
 
-Authentik's PostgreSQL pin is 17.12 (previously 17.11). Its official Docker Hub
-multi-architecture index digest was checked against the registry and a local
-SHA-256 on 2026-11-15, including the linux/amd64 manifest and configuration.
+Authentik uses refreshed Docker Hub builds of PostgreSQL 17.12 on Debian
+Trixie and Redis 7.4.12 on Alpine 3.22. The registry indexes, `linux/amd64`
+manifests, and configurations were checked by SHA-256 on 2026-12-18.
+The images retain the same database versions, entrypoints, and data paths.
+
+The original PostgreSQL upgrade from 17.11 to 17.12 fixes
 [CVE-2026-6460](https://www.postgresql.org/support/security/CVE-2026-6460/)
-is fixed in 17.12 and 18.7. The
-[17.12](https://www.postgresql.org/docs/release/17.12/) and
-[18.7](https://www.postgresql.org/docs/release/18.7/) release notes require these
-gates for Authentik, [TypeType](../../docs/typetype.md) and
-[PinePods](../../docs/pinepods.md), not just an image replacement:
+(also fixed in 18.7). The [17.12](https://www.postgresql.org/docs/release/17.12/)
+and [18.7](https://www.postgresql.org/docs/release/18.7/) release notes require
+these gates when crossing that version boundary for Authentik,
+[TypeType](../../docs/typetype.md) or [PinePods](../../docs/pinepods.md):
 
 - Before deployment, obtain fresh recoverable backups of every application
   database and cluster roles/globals; test restoration with the target image and
@@ -234,13 +251,7 @@ gates for Authentik, [TypeType](../../docs/typetype.md) and
 All backups, restores, reindexing, restarts and deployment require explicit live
 authorization. This repository patch performs none and is not live remediation.
 
-## Grafana package update
-
-Services' native Grafana has no package override; it follows the host's
-primary stable `nixpkgs` input (`nixos-26.11-small`). After the 2026-11-15
-named-input lock refresh, it evaluated to 13.0.13 (previously 13.0.12).
-That historical evaluation does not verify the currently locked version or
-confirm a successful build or deployment.
+## Build
 
 ```sh
 nix build .#nixosConfigurations.services.config.system.build.toplevel --no-link

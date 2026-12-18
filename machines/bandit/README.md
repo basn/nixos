@@ -29,10 +29,22 @@ checks. Set a persistent hold before private media, auth, or restore work.
   (`unsloth/gemma-4-12b-it-GGUF`, `gemma-4-12b-it-Q8_0.gguf`)
   as `gemma-4-12b-local` on TCP/8080.
 
+The [Plex package override](services/plex.nix) uses the official Debian amd64
+artifact for Plex Media Server `1.43.6.11212-fa660d0cd`, still the version in
+Plex's download API on 2026-12-18. The downloaded artifact matches both Plex's
+release checksum and the pinned Nix SHA-256. Remove the override when Bandit's
+nixpkgs supplies this Plex release or newer.
+
 ## ESPHome Device Builder
 
-`podman-esphome.service` starts the official, digest-pinned ESPHome image at
-boot. Podman publishes the dashboard only on Bandit's `127.0.0.1:6052` and
+`podman-esphome.service` starts the official, digest-pinned
+[ESPHome 2026.12.1 image](https://github.com/esphome/esphome/releases/tag/2026.12.1)
+at boot. The GHCR index, Linux/amd64 child manifest, and image configuration
+were hash-verified on 2026-12-18. This release still bundles Device Builder
+1.30.2. Review the camera-stream change in the release notes before using
+the new image to build firmware for affected devices.
+
+Podman publishes the dashboard only on Bandit's `127.0.0.1:6052` and
 `192.168.180.10:6052`, without adding a global firewall rule or Nginx route.
 Use <http://192.168.180.10:6052/> only from the trusted LAN: it is plain HTTP
 with no login, and anyone who can reach the address can use the dashboard.

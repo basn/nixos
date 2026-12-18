@@ -6,21 +6,20 @@ multi-architecture manifest digest pinned in
 `machines/bandit/services/pinepods.nix`. PostgreSQL and Valkey are on the
 private `pinepods` Podman network and publish no host ports.
 
-The PostgreSQL 18.7-alpine pin was verified on 2026-11-15 against the official
+The PostgreSQL 18.7-alpine pin was refreshed on 2026-12-18 against the official
 [PostgreSQL](https://hub.docker.com/_/postgres) Docker Hub registry: the index
 digest matches a locally calculated SHA-256 and includes a verified linux/amd64
-manifest/configuration. The Alpine variant, PGDATA and UID/GID remain unchanged.
-The Valkey 8.1.13-alpine pin was verified on 2026-12-14 against the official
-[Valkey](https://hub.docker.com/r/valkey/valkey) Docker Hub repository: the index
-and its linux/amd64 manifest both match locally calculated SHA-256 digests.
-PinePods 0.9.2 was confirmed as the latest stable GitHub release on 2026-11-05,
-and its tag was verified against Docker Hub's registry manifest endpoint. The
-returned digest matched a locally calculated SHA-256 of the multi-architecture
-index, which includes linux/amd64 and linux/arm64.
+manifest and image configuration. The rebuild uses Alpine 3.25 and retains
+PostgreSQL 18.7, Bandit's PGDATA and the Alpine PostgreSQL UID/GID `70:70`.
+On 2026-12-18, Valkey 8.1.13-alpine remained the latest 8.1 Alpine tag in the
+official [Valkey](https://hub.docker.com/r/valkey/valkey) Docker Hub repository.
+PinePods 0.9.2 remained the latest stable GitHub release. The existing pinned
+digests match both Docker Hub tags, and their Linux/amd64 manifests and image
+configurations were hash-verified.
 
 ## PostgreSQL 18.7 maintenance gate
 
-This repository-only update addresses
+PostgreSQL 18.7 already addresses
 [CVE-2026-6460](https://www.postgresql.org/support/security/CVE-2026-6460/).
 Before deployment, follow the shared
 [PostgreSQL maintenance gates](../machines/services/README.md#postgresql-security-maintenance-gate)

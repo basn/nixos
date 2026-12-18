@@ -30,8 +30,9 @@ stage these artifacts or gate auto-upgrades.
 
 Use the exact `linux/amd64` manifest from the official
 [Qwen4 vLLM recipe](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B). The
-[`qwen4` Docker Hub tag metadata](https://hub.docker.com/v2/repositories/vllm/vllm-openai/tags/qwen4)
-matched the tested manifest on 2026-12-04:
+[`qwen4` Docker Hub tag](https://hub.docker.com/v2/repositories/vllm/vllm-openai/tags/qwen4)
+still selected the tested manifest on 2026-12-18. The index, `linux/amd64`
+manifest, and image configuration were checked by SHA-256:
 
 ```sh
 image=docker.io/vllm/vllm-openai@sha256:5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae

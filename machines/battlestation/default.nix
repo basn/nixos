@@ -1,7 +1,6 @@
 {
   config,
   inputs,
-  lib,
   pkgs,
   unstableSmall,
   ...
@@ -71,14 +70,6 @@
       "ntsync"
     ];
     kernelPackages = pkgs.cachyosKernels.linuxPackages-cachyos-bore-lto-x86_64-v3;
-    kernelPatches = [
-      {
-        # Rust modules lack .ko.BTF.1 in gen-btf.sh; remove when CachyOS Rust module BTF generation is fixed.
-        name = "disable-kernel-rust";
-        patch = null;
-        structuredExtraConfig.RUST = lib.mkForce lib.kernel.no;
-      }
-    ];
     kernelParams = [
       "split_lock_detect=off"
       "intel_iommu=on"

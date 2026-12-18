@@ -9,13 +9,15 @@ let
   hermesUid = 999;
   agentBrowser = import ./agent-browser.nix { inherit pkgs; };
   terminalImage = import ./terminal-image.nix { inherit pkgs; };
-  homeAssistantPlugin = pkgs.fetchFromGitHub {
+  officialPlugins = pkgs.fetchFromGitHub {
     owner = "NousResearch";
-    repo = "hermes-homeassistant";
-    name = "homeassistant";
-    rev = "ba30cb0cf86c52bdb5cde98974bc062e97966529";
-    hash = "sha256-Pg4smvkiVpmcmUola0rziMBfq5V7UjzX8864Dem76pI=";
+    repo = "hermes-official-plugins";
+    rev = "a2cd37a61a887b9f82125be046bb7e096e349610";
+    hash = "sha256-qf8kYy+2cY9/fK4lZZkymNTcrUxJ9PZukwF5b2MdlOo=";
   };
+  homeAssistantPlugin = pkgs.runCommand "homeassistant" { } ''
+    cp -r ${officialPlugins}/homeassistant "$out"
+  '';
   hermesPackage = import ./package.nix {
     inherit inputs;
     inherit (pkgs.stdenv.hostPlatform) system;
@@ -530,7 +532,7 @@ in
           environment.RABBITMQ_NODE_IP_ADDRESS = "127.0.0.1";
         };
         firecrawl-postgres = {
-          image = "ghcr.io/firecrawl/nuq-postgres:sha-a7a63b4bfabf@sha256:d719b36160eac2fcbe16dc7e7360ddb9c82c40ea5da183d07bf4a755c6a0b2ae";
+          image = "ghcr.io/firecrawl/nuq-postgres:sha-0a1171bba964@sha256:c2e33ff3b8d462800132cb4d9d00ea0069fb046784a85b471293931386b35fc5";
           extraOptions = [
             "--network=host"
             "--memory=512m"
@@ -550,7 +552,7 @@ in
           ];
         };
         firecrawl-playwright = {
-          image = "ghcr.io/firecrawl/playwright-service:sha-8b950c45c8ca@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d";
+          image = "ghcr.io/firecrawl/playwright-service:sha-2728749372ee@sha256:937fd57c1f093a2117d40ce0493bee4c9743ecc37f79564653b67425750903d6";
           extraOptions = [
             "--network=host"
             "--memory=1536m"
@@ -567,7 +569,7 @@ in
           };
         };
         firecrawl-api = {
-          image = "ghcr.io/firecrawl/firecrawl:2.11.890@sha256:e5fb1f12d40f133c1fa284fe38eff31f055e116773ad2dee1a6c042fa2793ca1";
+          image = "ghcr.io/firecrawl/firecrawl:2.11.977@sha256:ce7a298ec079956a71efc425cc9936428558a4b04c3f6c5a65776d7ca7b80f20";
           dependsOn = [
             "firecrawl-redis"
             "firecrawl-rabbitmq"

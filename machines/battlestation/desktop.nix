@@ -3,7 +3,9 @@
   nixpkgs.overlays = [
     (_final: prev: {
       noctalia = prev.noctalia.overrideAttrs (old: {
+        # Preserve one-press Cancel behavior until upstream can power off without adding a session action.
         patches = (old.patches or [ ]) ++ [ ./noctalia-lockscreen-monitor-off.patch ];
+        # Retained from the Noctalia 5 migration; remove after the packaged tests pass in CI.
         mesonFlags = (old.mesonFlags or [ ]) ++ [ "-Dtests=disabled" ];
         doCheck = false;
       });

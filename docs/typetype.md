@@ -25,7 +25,22 @@ destination. The following preparation/checklist sections describe the plan.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
 
-## Repository update — TypeType 1.22.0
+## Repository pin refresh — 2026-12-18
+
+The four application images stay together on TypeType 1.22.0. This was the
+last Kotlin release; [TypeType 1.23.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.23.0)
+ships only the Go server. The archived Kotlin server no longer receives
+security updates. Upgrade the application suite only as part of the
+[Go server migration](https://typetype-video.github.io/Docs-TypeType/self-hosting/migrate-to-go).
+Dragonfly stays on 1.40.2, the latest 1.x tag; moving to 2.x is a separate
+compatibility change.
+
+The official PostgreSQL 17.12 image is refreshed to the current Debian Trixie
+rebuild under the same tag. The registry index digest, Linux/amd64 manifest,
+and image configuration were hash-verified. PostgreSQL's data path and major
+version stay the same.
+
+## Earlier repository update — TypeType 1.22.0
 
 Bandit's web, Kotlin server, token, and downloader image pins move together from
 1.21.0 to [1.22.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.22.0).
@@ -148,9 +163,9 @@ auto-upgrades, and verify all four application versions, auth, playback/seek,
 download lifecycle and event/restart recovery after an authorized switch.
 No deployment or runtime compatibility is established by these pins.
 
-## Repository update — PostgreSQL 17.12
+## PostgreSQL 17.12 maintenance gate
 
-The PostgreSQL pin moves from 17.11 to 17.12 for
+The earlier PostgreSQL update moved from 17.11 to 17.12 for
 [CVE-2026-6460](https://www.postgresql.org/support/security/CVE-2026-6460/),
 retaining the non-Alpine variant, data path and ownership. On 2026-11-15 the
 Docker Hub index digest matched its locally calculated SHA-256 and its
