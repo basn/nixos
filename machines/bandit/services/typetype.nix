@@ -265,7 +265,7 @@ in
     backend = "podman";
     containers = {
       typetype = {
-        image = "ghcr.io/typetype-video/typetype:1.23.0@sha256:ac22f0c64298b472527ce98ac4b569b5eb0f5bb623233a171f7902264cc416f0";
+        image = "ghcr.io/typetype-video/typetype:1.24.0@sha256:8ea68706c793d50e77a15478d8c2f272dddf7f2aa5449601bd76e8cd9fffd7f2";
         networks = [ "typetype" ];
         ports = [ "127.0.0.1:18082:80" ];
         volumes = [ "${typetypeNginx}:/etc/nginx/templates/default.conf.template:ro" ];
@@ -273,7 +273,7 @@ in
       };
 
       typetype-server = {
-        image = "ghcr.io/typetype-video/typetype-server-go:1.23.0@sha256:0ae7573a027cbe74043d4e1a6ccad7eca91bb894a90bf2afd745ac6e0a2687e1";
+        image = "ghcr.io/typetype-video/typetype-server-go:1.24.0@sha256:63e31fbd3fc221601f4b44f6a6285d71ff0d8d7a67941d70913d8320192186df";
         networks = [ "typetype" ];
         podman.sdnotify = "healthy";
         extraOptions = [
@@ -302,7 +302,7 @@ in
       };
 
       typetype-downloader = {
-        image = "ghcr.io/typetype-video/typetype-downloader:1.23.0@sha256:fb9f2ea3c0f8f5574ab57706b0298974d06e1b70c56cc1ce9df3d092e7accdfc";
+        image = "ghcr.io/typetype-video/typetype-downloader:1.24.0@sha256:36fcfdd3e4fc6f98f61c7e0dda7b946210e9817d41b50c0e4129037d6d56fe29";
         networks = [ "typetype" ];
         environment = {
           HTTP_PORT = "18093";
@@ -336,7 +336,7 @@ in
       };
 
       typetype-token = {
-        image = "ghcr.io/typetype-video/typetype-token:1.23.0@sha256:44d2bddeb46baaacf15b0fcee2ba640da836aa34a3b36f97e4670a4fa786b09b";
+        image = "ghcr.io/typetype-video/typetype-token:1.24.0@sha256:a8a5c802df319bebb645beaa0ff487c11cc38c5151f35204aa58954dd785bb02";
         networks = [ "typetype" ];
         extraOptions = [ "--ipc=host" ];
         environment = {

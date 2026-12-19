@@ -6,7 +6,7 @@
 let
   dataRoot = "/data/pinepods";
   networkName = "pinepods";
-  pinepodsImage = "docker.io/madeofpendletonwool/pinepods:0.9.2@sha256:a0463a3a2d7762ba198f94c6aee8856feb0393594792ad0466ae4c170e4bb86c";
+  pinepodsImage = "docker.io/madeofpendletonwool/pinepods:0.9.3@sha256:42f242580b563e262314faa2da9ac271cb10a33de8b8f79b83784cc61e903b7a";
   postgresImage = "docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5";
   valkeyImage = "docker.io/valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a";
 

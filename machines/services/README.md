@@ -49,21 +49,30 @@ TypeType's public TLS/auth ingress remains here and relays to Bandit; the
 completed cold cutover, user-reported functionality and auto-upgrade pause are documented in
 [`../../docs/typetype.md`](../../docs/typetype.md).
 
-## Network Optimizer 2.12.3 upgrade
+## Network Optimizer 2.12.4 upgrade
 
 Network Optimizer and its companion speed-test image are pinned to
-[2.12.3](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.3).
+[2.12.4](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.4).
 Both GHCR indexes, Linux/amd64 manifests and image configs were checked by
-SHA-256 on 2026-12-18 and match the release revision. The application still
+SHA-256 on 2026-12-19 and match the release revision. The application still
 binds to loopback port 8042 behind Authentik at `network.basn.se`; speed-test
 still publishes only `127.0.0.1:3005`. The data and log paths and read-only
 SSH-key mount are unchanged.
 
-Upstream supports a direct in-place container upgrade from 2.11.5. Before
-deployment, verify recovery from a backup of `/docker/networkoptimizer` and
-any external monitoring datastore in use. The application migrates persisted
-state at startup; restoring the prior image alone cannot undo data or gateway
-changes. Review these effects for the sites in use:
+Upstream documents an in-place container upgrade. The changes from 2.12.3 to
+2.12.4 add no database migration. The new VPN Kill Switch audit can flag routes
+that lack WAN blocking; it does not apply gateway rules. The release also adds
+Wi-Fi client Satisfaction Reasons (per-reason scores require AP Telemetry),
+corrects false Link Errors on busy links and extends Performance Tweaks support
+to UniFi OS 6.1.12 EA on UCG devices.
+
+Before any push that could reach the Services nightly auto-upgrade, confirm
+the running version and verify recovery from a backup of
+`/docker/networkoptimizer` and any external monitoring datastore in use.
+[CI is not a deployment gate](../../docs/github-build-cache.md#scheduling-and-failure-behavior).
+If the live install is still on 2.11.5, it can upgrade in place, but startup can
+migrate persisted state. Restoring the prior image alone cannot undo data or
+gateway changes. Review these effects for the sites in use:
 
 - [2.11.6](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.6)
   replaces custom labels on UniFi-discovered device targets once. Record those
@@ -95,8 +104,9 @@ changes. Review these effects for the sites in use:
 
 After an authorized deployment, verify both containers, the authenticated UI,
 persisted state, speed tests, RTT/traceroute results and enabled blocking
-policies. The optional 2.12.3 On-Site/On-Gateway Agent upgrade is a separate
-operation.
+policies. Review new VPN Kill Switch findings where applicable. The optional
+On-Site/On-Gateway Agent remains at 2.12.3 and is upgraded separately; sites
+already on that Agent version do not need to upgrade it again.
 
 Earlier 2.11 upgrade context: the
 [2.11.5 release](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.5)

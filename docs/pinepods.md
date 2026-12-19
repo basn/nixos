@@ -1,6 +1,6 @@
 # PinePods
 
-PinePods 0.9.2 is configured on `bandit` as three rootful Podman containers: PinePods,
+Bandit is configured with three rootful Podman containers: PinePods 0.9.3,
 PostgreSQL 18.7, and non-persistent Valkey 9.2.2. The images are version and
 multi-architecture manifest digest pinned in
 `machines/bandit/services/pinepods.nix`. PostgreSQL and Valkey are on the
@@ -11,8 +11,52 @@ The PostgreSQL 18.7-alpine pin was refreshed on 2026-12-18 against the official
 digest matches a locally calculated SHA-256 and includes a verified linux/amd64
 manifest and image configuration. The rebuild uses Alpine 3.25 and retains
 PostgreSQL 18.7, Bandit's PGDATA and the Alpine PostgreSQL UID/GID `70:70`.
-The PinePods 0.9.2 pin also matches its Docker Hub tag, with its index,
-Linux/amd64 manifest, and image configuration hash-verified.
+The [PinePods 0.9.3 release](https://github.com/madeofpendletonwool/PinePods/releases/tag/0.9.3)
+was the latest stable release on 2026-12-19. Its Docker Hub tag matches the
+pinned index SHA-256; the Linux/amd64 manifest and image configuration were
+also hash-verified.
+
+## Upgrading from 0.9.2 to 0.9.3
+
+Upstream fixes seven security issues in 0.9.2 and earlier, including OIDC account
+linking, script injection, and server-side requests to private addresses. Read
+the release notes and complete the [deployment prerequisites](#deployment-prerequisites)
+before pushing or deploying.
+
+- **Back up and test rollback first.** The first startup applies about 20
+  database migrations and can take longer on large libraries. Keep the 0.9.2
+  image pin, a fresh pre-upgrade PostgreSQL dump and roles/globals, and a
+  matching copy of the downloads off-host. Rehearse restoring that backup
+  with 0.9.2 and test the 0.9.3 migration on a separate restored copy before
+  rollout. After migration, rolling back requires restoring the pre-upgrade
+  data; switching the image or NixOS generation alone cannot undo the schema
+  changes.
+- **Keep PostgreSQL and Valkey.** The new single-container SQLite mode is
+  optional. The
+  [0.9.3 Compose example](https://github.com/madeofpendletonwool/PinePods/blob/0.9.3/deployment/docker/compose-files/docker-compose-postgres/docker-compose.yml)
+  still supports external PostgreSQL 18, Valkey and the same download and
+  backup paths. Bandit's explicit database and Valkey hosts retain those
+  backends; the existing database owner can connect to the maintenance
+  database, so `DB_CREATE_DATABASE=false` is optional here. Valkey 9.2.2 stays
+  pinned; the new client can use the configured Valkey host, and in-app
+  notifications are now stored in PostgreSQL.
+- **Review private feeds and media.** The server now blocks private addresses,
+  including LAN, loopback, container networks and `100.64.0.0/10`, for feeds,
+  episode audio and artwork. If legitimate content needs private access, use
+  **Settings → Server → Trusted networks** for the specific host or network.
+  Configured notification services and sync servers are unaffected.
+- **Recheck Authentik sign-in and local recovery.** PinePods now binds accounts
+  to the provider's subject. An existing OIDC-created account can link at its
+  next sign-in; an unlinked password account requires a verified email claim or
+  explicit linking after password sign-in. Bandit's Authentik provider uses the
+  default email mapping, which reports `email_verified: false`. The existing
+  PinePods `basn` account matches the upstream OIDC-created account marker, so
+  it should link without a mapping change. Verify allowed and denied OIDC
+  sign-in, local recovery login and self-registration denial after the upgrade.
+- **Verify application behavior.** Check cold-start activation, `/api/health`,
+  existing subscriptions and listening history, public and any trusted private
+  feeds, downloads, playback and live task progress. The hosted search service
+  is already compatible with 0.9.3.
 
 ## Upgrading Valkey to 9.2.2
 
@@ -31,11 +75,10 @@ Bandit disables RDB snapshots (`--save ""`) and AOF (`--appendonly no`) and
 mounts no Valkey data volume. Upgrading or rolling back starts with empty
 Valkey state, so no RDB or AOF migration is needed. PostgreSQL and downloaded
 media are unaffected. Replacing the container clears pending login state,
-task history, in-app notifications, and now-playing state; finish active
-imports and refreshes before switching.
-After an authorized deployment, check the Valkey `PING`, PinePods
-`/api/health`, a fresh Authentik sign-in, and live task progress. These checks
-are still pending against the running stack.
+task history, and now-playing state, as well as notifications stored by 0.9.2;
+finish active imports and refreshes before switching. After an authorized
+deployment, check the Valkey `PING`, PinePods `/api/health`, a fresh Authentik
+sign-in, and live task progress against the upgraded stack.
 
 ## PostgreSQL 18.7 maintenance gate
 
@@ -50,9 +93,11 @@ Take a fresh recoverable `pinepods_database` backup **and cluster roles/globals*
 plus downloads, and verify independent recovery with the target image first.
 The daily logical `pg_dump` has 14-day same-pool retention, omits roles/globals,
 and does not establish off-host recovery coverage. It is not an incremental
-backup. Live inventory and recovery remain unverified; this patch performs no
-backup, restore, database change or deployment. Live operations need explicit
-authorization.
+backup. On 2026-12-19, the running PostgreSQL already reported 18.7. Read-only
+checks in all three connectable databases found only `plpgsql`, no non-system
+C functions or configured preloads, and no non-system GIN or unconstrained
+`bpchar` btree indexes. The recovery and restore requirements remain open.
+Live operations need explicit authorization.
 
 ## Upgrading to 0.9.2
 
@@ -93,11 +138,10 @@ and earlier. It also makes compatibility changes:
   The new AI companion is optional and is not enabled here.
 
 The bootstrap and OIDC observations below explicitly referencing 0.9.0 are from
-the original review, not claims of 0.9.1 runtime verification. Recheck recovery
-login, self-registration denial, provider initialization, and browser/mobile OIDC
-after an authorized upgrade; 0.9.1 changes OIDC validation and adds web PKCE,
-and 0.9.2 improves errors when OIDC login cannot start. These observations are
-not claims of 0.9.2 runtime verification either.
+the original review. Later changes include web PKCE in 0.9.1, clearer errors
+when OIDC login cannot start in 0.9.2, and provider-subject linking in 0.9.3.
+Recheck provider initialization and browser/mobile OIDC after an authorized
+upgrade.
 
 Public HTTPS terminates on the `services` host at `https://pods.basn.se` and is
 proxied to Bandit's port 80. Bandit's nginx only accepts that virtual host from
@@ -126,11 +170,12 @@ Ongoing failure detection can therefore take longer than
 with the original five-second probe timeout. Database and Valkey readiness
 checks remain separate and unchanged.
 
-Remove this workaround once Podman no longer reports startup-grace probe
-failures as failed systemd units, after verifying a cold start and activation.
-The 0.9.2 Dockerfiles still use the same endpoint, interval, startup grace, and
-retry count. Its application changes do not establish that the Podman failure
-condition is resolved; the workaround is retained pending runtime verification.
+The 0.9.3 image still uses the same endpoint, interval, startup grace, and
+retry count. Bandit now runs Podman 6.2.1, whose
+[transient healthcheck units](https://github.com/podman-container-tools/podman/blob/v6.2.1/libpod/healthcheck_linux.go)
+invoke `podman healthcheck run --ignore-result`. Retain the workaround until
+a controlled cold start verifies successful activation with the stock probe,
+including when it fails during startup grace.
 
 ## Deployment prerequisites
 
@@ -169,6 +214,22 @@ Before an explicitly authorized deployment:
    subnet.
 5. Build both affected host outputs, then deploy only with explicit approval.
 
+Read-only checks on 2026-12-19 confirmed that the four datasets are mounted,
+inherit `encryptionroot=data`, and use `mountpoint=legacy`; the expected SOPS
+keys and rendered files exist on both hosts. Authentik has the active `basn`
+user in the `pinepods` group and the application has the enabled group binding.
+From `services`, a Bandit ingress health request used `10.1.1.8` as its source
+and returned HTTP 200; public HTTPS health also returned 200. Bandit was still
+running PinePods 0.9.2 with PostgreSQL 18.7 and Valkey 9.2.2. The backup timer
+had produced a same-pool dump; a fresh independent recovery copy, rollback
+and migration rehearsals, and build validation have yet to be verified.
+
+After the subsequent authorized unmask on `bandit` and `services`,
+`nixos-upgrade.service` and `nixos-upgrade.timer` were both loaded and inactive
+on each host. The timers remained enabled with no next run listed. Because the
+timers are persistent, rebooting either host or starting its timer can trigger
+an immediate catch-up upgrade if a scheduled run was missed.
+
 The four mounts use legacy ZFS mount units. `pinepods-storage.service` has
 `RequiresMountsFor` on every path and initializes ownership only after all
 datasets are mounted, preventing writes into hidden directories on the root
@@ -198,8 +259,9 @@ PinePods receives a SOPS-backed local recovery administrator password and
 creates `basn-local` during the initial migration. This closes the unauthenticated
 first-admin setup window before public ingress is useful and leaves a recovery
 path if OIDC is unavailable. The recovery account uses a reserved email address
-that cannot match the Authentik user, because PinePods links OIDC identities to
-existing users by email. Standard login remains enabled deliberately.
+that cannot match the Authentik user, because PinePods can use email when
+initially linking an OIDC identity to an existing account. Standard login
+remains enabled deliberately.
 Protect and rotate this credential; Authentik group restriction does not disable
 local accounts or local login.
 

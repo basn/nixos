@@ -4,7 +4,8 @@
 Runtime/data/security checks passed; the user subsequently confirmed authenticated
 application functionality works. See the execution record below. That cutover
 did not repoint auto-upgrades or upgrade images. Both hosts' auto-upgrades were
-left paused. For the pending container upgrade, follow the rollout below.
+paused at cutover. For Bandit's current timer state and the pending container
+upgrade, follow the rollout below.
 
 ## Topology
 
@@ -24,18 +25,34 @@ left paused. For the pending container upgrade, follow the rollout below.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
 
-## Pending rollout — TypeType Go 1.23.0, Garage 2.6.0, Dragonfly 2.2.1
+## Pending rollout — TypeType Go 1.24.0
 
-All four TypeType images move together to
-[1.23.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.23.0);
-the server image is now `typetype-server-go`. Kotlin 1.22.0 was the last
-supported Kotlin release. The registry tag digests, Linux/amd64 manifests and
-image configurations were hash-verified on 2026-12-18 for all seven images.
-This is a repository change only.
+**Observed on Bandit on 2026-12-19:** Read-only diagnostics reported TypeType
+1.23.0 at all five loopback version endpoints, with the Go server, Garage
+2.6.0, and Dragonfly 2.2.1 running. These checks did not verify the earlier
+migration procedure, the Garage approval marker, backups, restore rehearsal,
+or authenticated application behavior.
 
-- [Go migration](https://typetype-video.github.io/Docs-TypeType/self-hosting/migrate-to-go):
-  Go accepts the existing JDBC PostgreSQL URL and uses the existing database.
-  On first startup it runs schema updates, including creating `go_schema_state`.
+**After the authorized unmask on Bandit:** Both `nixos-upgrade.service` and
+`nixos-upgrade.timer` were loaded and inactive. The timer was enabled, with
+no next run scheduled while inactive. Starting the persistent timer or
+rebooting Bandit may trigger a missed upgrade immediately.
+
+All four TypeType image pins move together from 1.23.0 to
+[1.24.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.0).
+The GHCR tag indexes, Linux/amd64 manifests, and image configurations were
+hash-verified on 2026-12-19. The 1.24.0 rollout and its PostgreSQL schema
+updates are pending. PostgreSQL, Garage, and Dragonfly retain their existing
+pins.
+
+- Upstream's installer now uses Go exclusively, with no separate Go Compose
+  override. Bandit's Podman units already run the Go image and do not use
+  that installer. Go accepts the existing JDBC PostgreSQL URL and applies
+  schema updates at startup, recording the schema in `go_schema_state`.
+  The 1.24.0 SQL adds account layouts, AI-label and dislike settings, and
+  history metadata, and drops `sidebar_layouts` if present. The downloader
+  and token release tags point to the same source commits as 1.23.0; there is
+  no new downloader migration.
   The web unit waits for the Go image's shell-free
   `/ko-app/typetype-server health` probe. Bandit's relay, Services' strict
   Authentik and application Authorization forwarding remain in place.
@@ -45,20 +62,20 @@ This is a repository change only.
   including `JWT_SECRET` and `YOUTUBE_SESSION_ENCRYPTION_KEY` if configured.
   YouTube remote login remains disabled. No plugin key is provisioned; account
   plugins remain unavailable without `PLUGIN_SECRET_ENCRYPTION_KEY`. Optional
-  Live and Twitch services remain disabled.
-- [Garage 2.6.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.6.0)
-  includes the [2.5.0 resync queue migration](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.5.0).
-  Garage migrates its existing SQLite metadata automatically at startup; no
-  `garage migrate` command is needed. **Once it has started, do not run 2.4.1
-  against the upgraded metadata.** Garage 2.5.0 also requires **owner**
-  permission for bucket lifecycle calls. Startup verifies the existing
-  `typetype-downloads` bucket and the downloader key's R/W/O permissions.
+  Live and Twitch services remain disabled. The upstream web Nginx template
+  is unchanged since 1.23.0; Bandit's mounted template and the downloader's
+  S3 credential alias workaround still apply.
+- Bandit stays on [Garage 2.6.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.6.0).
+  Keep the [existing storage guard](#garage-guard-and-older-recovery-points).
+  Garage requires **owner** permission for bucket lifecycle calls. Startup
+  verifies the existing `typetype-downloads` bucket and the downloader key's
+  R/W/O permissions.
   The S3 endpoint remains private; no Garage admin UI or listener is enabled.
-- TypeType 1.23.0 ships with Dragonfly 2.2.0; Bandit uses its patch release
+- TypeType 1.24.0 ships with Dragonfly 2.2.0; Bandit uses its patch release
   [2.2.1](https://github.com/dragonflydb/dragonfly/releases/tag/v2.2.1).
   Dragonfly starts with an empty cache and returns `PONG` before dependents start.
   On-disk snapshots and the image's anonymous `/data` volume are disabled.
-- TypeType 1.23.0 still ships PostgreSQL **17.12**. Bandit already pins the
+- TypeType 1.24.0 still ships PostgreSQL **17.12**. Bandit already pins the
   verified official Debian Trixie rebuild for that tag, so no database image
   change is needed. PostgreSQL 18 and 19 are separate major upgrades outside
   the upstream stack's documented configuration. Startup checks for an existing
@@ -67,42 +84,54 @@ This is a repository change only.
 
 ### Upgrade procedure
 
-1. Keep Bandit's auto-upgrade paused and arrange a maintenance window. Rehearse
-   the upgrade and rollback against an isolated, restored copy of the current
-   stores. Follow the [rollout gates](#typetype-rollout-gates). Confirm the
-   stored auth and encryption configuration will carry over as dotenv values;
-   never rotate these keys as part of the migration.
+1. Recheck Bandit's upgrade units before publishing to `main` and coordinate
+   the rollout so an automatic upgrade cannot apply the candidate before the
+   backup and readiness gates below. The push triggers build-cache CI;
+   Bandit's upgrade service follows `main` independently of CI. Arrange a
+   maintenance window and rehearse the upgrade and rollback against an
+   isolated, restored copy of the current stores. Follow the
+   [rollout gates](#typetype-rollout-gates). Confirm the stored auth and encryption
+   configuration will carry over as dotenv values; never rotate these keys as
+   part of the upgrade.
 2. Quiesce public ingress, drain the downloader queue (or explicitly accept
    in-flight and queued job loss), and stop the application writers. Verify
-   Garage health against the old version while it is still running. Create and
-   verify logical dumps of both PostgreSQL databases and globals. Then stop
+   Garage health while it is still running. Create and verify logical dumps
+   of both PostgreSQL databases and globals. Then stop
    PostgreSQL, Garage and Dragonfly, and take a verified **cold** snapshot or
    backup of all of `data/typetype` at that same cutover point.
-3. Only after verifying the backup and the existing mounted storage, create the
-   approval file on Bandit before the authorized switch:
-
-   ```sh
-   sudo -n install -m 0600 /dev/null /data/typetype/.garage-resync-v2-approved
-   ```
-
-   The Garage unit requires this file as well as its existing SQLite database,
-   layout, node identity and object directory. Leave the file on the upgraded
-   dataset for normal restarts. A whole-dataset restore to the pre-upgrade
-   snapshot also rolls back the marker. When restoring by file copy, ensure
-   the marker is absent unless a new upgrade has been approved.
+3. Before the authorized switch, verify the mounted storage and existing
+   Garage approval marker. No new Garage migration or marker creation is
+   required for 1.24.0. If the marker is missing, investigate the dataset and
+   backup history before proceeding.
 4. Activate the approved Bandit generation while ingress is still quiesced.
    Verify all seven units, `sudo -n podman exec typetype-server /ko-app/typetype-server health`,
    readiness of both databases and Garage, and all five loopback version
    endpoints (`/api/version` and `/api/version/{web,server,token,downloader}`).
-   They should report 1.23.0. Before ending the maintenance window, verify
+   They should report 1.24.0. Before ending the maintenance window, verify
    strict unauthenticated denial/redirect and authenticated login, existing
-   history and playlists, playback/seek, event delivery, and the full download
-   lifecycle through `https://tube.basn.se`. Test linked accounts if used.
+   history and playlists, playback/seek/resume, event delivery, and the full
+   download lifecycle through `https://tube.basn.se`. Check that the
+   subscription feed recovers after a restart. Test linked accounts if used.
 5. To roll back, quiesce ingress and stop the entire stack before changing
    generations. Preserve and reconcile post-upgrade writes or explicitly
-   accept their loss. Restore the complete pre-upgrade storage set before
-   activating the old generation, including Garage metadata **and** objects.
-   A generation rollback alone would start old Garage on incompatible data.
+   accept their loss. Restore the complete pre-1.24.0 storage set before
+   activating the 1.23.0 generation, including Garage metadata **and** objects
+   and the existing approval marker. This rollback keeps Garage at 2.6.0.
+
+### Garage guard and older recovery points
+
+The Garage unit requires `/data/typetype/.garage-resync-v2-approved` as well
+as its existing SQLite database, layout, node identity, and object directory.
+Keep the marker with the upgraded dataset for normal restarts.
+
+Garage 2.6.0 includes the
+[2.5.0 resync queue migration](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases/tag/v2.5.0).
+If recovering from a pre-migration snapshot, restore Garage metadata and
+objects together. The marker must be absent on pre-migration storage until
+a fresh cold backup is verified and the migration is authorized. Only then
+create it with `sudo -n install -m 0600 /dev/null /data/typetype/.garage-resync-v2-approved`.
+Garage migrates the SQLite metadata at startup without a `garage migrate`
+command. **Do not run Garage 2.4.1 against upgraded metadata.**
 
 ## Historical repository update — TypeType 1.22.0
 
@@ -222,7 +251,7 @@ Before coordinated deployment, obtain fresh recoverable backups of **both
 `typetype` and `typetype_downloader`**, roles/globals and consistent Garage
 metadata/objects, and test restoration. Drain Dragonfly's nonpersistent queues
 or explicitly accept queued/in-flight job loss. No fresh backups are established
-by this update. Follow the PostgreSQL gates below, coordinate the paused
+by this update. Follow the PostgreSQL gates below, coordinate host
 auto-upgrades, and verify all four application versions, auth, playback/seek,
 download lifecycle and event/restart recovery after an authorized switch.
 No deployment or runtime compatibility is established by these pins.
@@ -440,11 +469,11 @@ switch logs. Local build logs/output paths are under `/tmp/opencode/typetype-*`.
 Rollback must stop Bandit first and reconcile post-cutover writes before
 reviving Services; never simply reactivate the old source against stale data.
 
-### Automation and required follow-up
+### Automation at the 2026-11-08 cutover
 
 Prior states (both hosts' `nixos-upgrade.service` were inactive/dead, linked):
 
-| Host/timer | Prior state | Final state |
+| Host/timer | Prior state | State at end of cutover |
 | --- | --- | --- |
 | Services `nixos-upgrade.timer` | enabled, active/waiting | persistently masked, inactive |
 | Bandit `nixos-upgrade.timer` | enabled, active/waiting | persistently masked, inactive |
@@ -457,15 +486,19 @@ Refresh was not paused: inspection confirmed it references only networkoptimizer
 speedtest and redbot, not TypeType. No new refresh timer was introduced.
 
 NixOS manages `/etc/systemd/system` as a read-only store symlink on these hosts,
-so persistent masks reside in the higher-priority writable
+so the persistent masks were placed in the higher-priority writable
 `/etc/systemd/system.control/`, not conventional `systemctl mask` locations.
-Both service and timer masks survived both relevant configuration switches;
-they persist on disk across reboot (reboot itself was not tested).
+Both service and timer masks survived both relevant configuration switches.
+Bandit's masks were subsequently removed; see the observed state under
+[pending rollout](#pending-rollout--typetype-go-1240).
 
-**Do not restore upgrades until publication is separately authorized and the
-upstream configuration includes this migration and downloader fix.** After
-verifying that condition, explicitly authorize restoration. On each host,
-run these commands via `ssh ... "bash -lc 'bash -s'"` or a Bash session:
+### Services automation follow-up
+
+Recheck Services' current unit state before acting on the cutover record. If
+the cutover masks are still in place, confirm that publication was separately
+authorized and upstream includes the host migration and downloader fix.
+With explicit authorization to restore upgrades, run these commands on
+Services via `ssh ... "bash -lc 'bash -s'"` or a Bash session:
 
 ```sh
 sudo -n rm /etc/systemd/system.control/nixos-upgrade.service /etc/systemd/system.control/nixos-upgrade.timer

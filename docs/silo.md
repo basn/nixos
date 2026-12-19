@@ -53,17 +53,20 @@ establish a future activation time.
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3552 Linux/amd64 child manifest**
-  `sha256:d2d8545f7661039b134e78b466052b98c0c7d0bdcd5e2455d417c56fae36af6c`.
-  The registry `build-3552` index digest was
-  `sha256:42c2075ce1f71b2c13f6b8028a40d867f9f26c1fc7f490ea9cb038aa3547b6be`.
-  On 2026-12-18 UTC, `build-3552` was the highest numbered build tag listed by
+  **build-3560 Linux/amd64 child manifest**
+  `sha256:19e7f2273f2472232c94c42994977d4de4a300216b9b5b60104aca73b0b84641`.
+  The registry `build-3560` index digest was
+  `sha256:6613c5281e5f939033278cee66ce103ea8afd748a1c5f638ac3f2c7ac1845bcf`.
+  On 2026-12-19 UTC, `build-3560` was the highest numbered build tag listed by
   GHCR. The index, child manifest, and image configuration were hash-verified.
-  The configuration reports `linux/amd64`, `build-3552`, and revision
-  [`c010f9d0b48cd1f3ddeed5a87b2025028640d1c1`](https://github.com/Silo-Server/silo-server/tree/c010f9d0b48cd1f3ddeed5a87b2025028640d1c1).
-  The [upstream Docker Image workflow](https://github.com/Silo-Server/silo-server/actions/runs/50209419632)
+  The configuration digest is
+  `sha256:aabe441718f4360fa291725ca21832af979d84f9c51611eb9b7ba7c7fd961f36`;
+  it reports `linux/amd64`, `build-3560`, and revision
+  [`7d4858285c2a2e7a7fdf510d3201240238d8c25c`](https://github.com/Silo-Server/silo-server/tree/7d4858285c2a2e7a7fdf510d3201240238d8c25c).
+  The source revision tag resolves to the same index. The
+  [upstream Docker Image workflow](https://github.com/Silo-Server/silo-server/actions/runs/50448786420)
   published the omnibus image for that revision, and the matching
-  [upstream CI run](https://github.com/Silo-Server/silo-server/actions/runs/50209016174)
+  [upstream CI run](https://github.com/Silo-Server/silo-server/actions/runs/50448427035)
   passed. This verification covers the repository pin.
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
@@ -200,13 +203,14 @@ invalidation flows must exist. Silo uses the trailing-slash issuer
 
 The [Silo deployment file](../machines/bandit/services/silo-oidc.yaml) requests
 [`silo.auth.oidc` v0.3.1](https://github.com/Silo-Server/silo-plugin-auth-oidc/releases/tag/v0.3.1).
+This was still the latest release in the official catalog on 2026-12-19 UTC.
 The Linux/amd64 binary matches the SHA-256 in the
 [official release descriptor](https://github.com/Silo-Server/silo-plugins/blob/5d795d3b70693f2aed73648c95b57d829ddbfcb3/releases/silo.auth.oidc/0.3.1.json)
 and the upstream checksums file. The plugin manifest changes only the
 version; Silo verifies the signature bundle at installation.
 The deployment file sets `callback: stable`. At the pinned server revision,
-[provisioning applies that callback mode](https://github.com/Silo-Server/silo-server/blob/c010f9d0b48cd1f3ddeed5a87b2025028640d1c1/internal/plugins/provision_binding.go),
-and [the upstream callback test](https://github.com/Silo-Server/silo-server/blob/c010f9d0b48cd1f3ddeed5a87b2025028640d1c1/internal/apiv2/oauth_handshakes_test.go)
+[provisioning applies that callback mode](https://github.com/Silo-Server/silo-server/blob/7d4858285c2a2e7a7fdf510d3201240238d8c25c/internal/plugins/provision_binding.go),
+and [the upstream callback test](https://github.com/Silo-Server/silo-server/blob/7d4858285c2a2e7a7fdf510d3201240238d8c25c/internal/apiv2/oauth_handshakes_test.go)
 confirms the fixed v2 path. Do not register a wildcard, the installation-ID
 callback, a loopback callback, or a mobile URI. Silo redeems the code as the
 confidential client; verify native/browser flows before relying on them.
@@ -218,7 +222,36 @@ offline refresh tokens. On offboarding, also revoke/disable the Silo account
 and its sessions rather than assuming Authentik group removal revokes
 already-issued Silo tokens.
 
-## Upgrading from build-3536 to build-3552
+## Upgrading from build-3552 to build-3560
+
+The omnibus build retains PostgreSQL 18 at `/config/postgres/data`, bundled
+Redis, FFmpeg `8.1.3-silo7`, and the Intel QSV runtime selection. The new
+[key-based proxy-node mode](https://github.com/Silo-Server/silo-server/blob/7d4858285c2a2e7a7fdf510d3201240238d8c25c/docs/update-to-1.0.md#proxy-nodes)
+requires coordinated updates for distributed Silo installations. Bandit runs
+one integrated server with no separate Silo nodes; the Nginx ingress hops do
+not use Silo's proxy-node mode. The upstream changes also affect native stream
+serving and playback revocation, so verify direct play, an authenticated
+byte-range seek, and a real QSV transcode after activation.
+
+The one new application
+[migration](https://github.com/Silo-Server/silo-server/blob/7d4858285c2a2e7a7fdf510d3201240238d8c25c/migrations/sql/20261218151113_add_custom_overlays.sql)
+adds custom card overlay tables, indexes, and a trigger. The integrated server
+applies it before opening its HTTP listener. Verify restorable pre-upgrade
+backups of PostgreSQL and `/config` and the separately stored master key. If
+rollback is needed after migration, use the pre-upgrade recovery point rather
+than assuming the old image can use the migrated database.
+
+Before putting this update on `main`, account for Bandit's configured
+auto-upgrade timer: it can activate the update independently of CI. Set the
+[maintenance hold](#public-enrollment-and-maintenance-hold) before an authorized
+activation. The OIDC version, stable callback, and setup, provider-discovery,
+and plugin PNG routes used by readiness are unchanged in upstream source.
+Follow the [private verification and recovery procedure](#private-verification-release-and-recovery)
+to verify readiness, break-glass recovery, and the Authentik binding before
+reopening ingress. Test end-to-end Authentik sign-in on an approved route that
+can reach the registered HTTPS callback.
+
+## Earlier upgrade from build-3536 to build-3552
 
 The omnibus image retains PostgreSQL 18, the `/config` layout, the Intel
 QSV runtime selection, and FFmpeg `8.1.3-silo7`. No database migration files
@@ -360,7 +393,7 @@ checker also logs the change between ready and waiting; use
    recovery. Keep at least one such account and do not link it to Authentik.
    Leave local password login enabled during OIDC validation. After proving
    recovery and OIDC, disable ordinary local password login if desired; the
-   pinned Silo's [break-glass route and local-login recovery CLI](https://github.com/Silo-Server/silo-server/blob/c010f9d0b48cd1f3ddeed5a87b2025028640d1c1/docs/architecture/external-sign-in.md)
+   pinned Silo's [break-glass route and local-login recovery CLI](https://github.com/Silo-Server/silo-server/blob/7d4858285c2a2e7a7fdf510d3201240238d8c25c/docs/architecture/external-sign-in.md)
    remain available by privileged access.
 4. Verify the local and Telia library mounts and permissions, actual
    Intel-encoded playback, private direct-play and transcode behavior,
