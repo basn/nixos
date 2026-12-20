@@ -75,6 +75,21 @@ these declarative defaults.
 - Steam, Gamescope support, and 32-bit graphics; the VR specialisation remains
   available but disabled.
 
+## Temporary i686 Mesa workaround
+
+[nixpkgs PR #604863](https://github.com/NixOS/nixpkgs/pull/604863) enabled
+Panfrost virtio and exposed a build failure on i686 in Mesa 26.3.2: a Panfrost
+virtio function used `size_t` where the interface requires `uint64_t`. The
+overlay in [`default.nix`](default.nix) disables only `panfrost-virtio` in the
+32-bit Mesa used by graphics and Steam. AMD and Intel virtio support, the
+rest of 32-bit graphics, and x86_64 Mesa keep their existing settings.
+
+At the next `nixpkgs-unstable-small` or Mesa update, check whether the packaged
+Mesa includes [upstream fix `e47f53b9`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/e47f53b945d1e9e1fe1d1ed617835c9d7aa0d470)
+or an equivalent backport. Test-build battlestation's `pkgs.pkgsi686Linux.mesa`
+with the overlay removed and remove the workaround permanently once the fixed,
+unmodified package builds with Panfrost virtio enabled.
+
 ## Boot console
 
 Bootvine replaces Plymouth with a live systemd dependency tree on tty12 during

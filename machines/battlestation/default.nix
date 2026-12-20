@@ -1,6 +1,7 @@
 {
   config,
   inputs,
+  lib,
   pkgs,
   unstableSmall,
   ...
@@ -13,6 +14,22 @@
     ./opencode.nix
     ./specialisation.nix
     ./user.nix
+  ];
+
+  nixpkgs.overlays = [
+    # nixpkgs PR #604863 exposed a Panfrost virtio type mismatch in Mesa 26.3.2 on i686.
+    # At the next nixpkgs/Mesa update, check the upstream fix and build without this overlay
+    # before removing it. See the battlestation README for the fix and removal criteria.
+    (
+      _final: prev:
+      lib.optionalAttrs (prev.stdenv.hostPlatform.system == "i686-linux") {
+        mesa = prev.mesa.overrideAttrs (old: {
+          mesonFlags = map (
+            flag: if flag == "-Dpanfrost-virtio=true" then "-Dpanfrost-virtio=false" else flag
+          ) old.mesonFlags;
+        });
+      }
+    )
   ];
 
   swapDevices = [
