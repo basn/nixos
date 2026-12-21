@@ -25,7 +25,7 @@ upgrade, follow the rollout below.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
 
-## Pending rollout — TypeType Go 1.24.0
+## Pending rollout — TypeType Go 1.24.1
 
 **Observed on Bandit on 2026-12-19:** Read-only diagnostics reported TypeType
 1.23.0 at all five loopback version endpoints, with the Go server, Garage
@@ -38,12 +38,14 @@ or authenticated application behavior.
 no next run scheduled while inactive. Starting the persistent timer or
 rebooting Bandit may trigger a missed upgrade immediately.
 
-All four TypeType image pins move together from 1.23.0 to
-[1.24.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.0).
+All four [TypeType image pins](../machines/bandit/services/typetype.nix) now
+target [1.24.1](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.1).
 The GHCR tag indexes, Linux/amd64 manifests, and image configurations were
-hash-verified on 2026-12-19. The 1.24.0 rollout and its PostgreSQL schema
-updates are pending. PostgreSQL, Garage, and Dragonfly retain their existing
-pins.
+hash-verified on 2026-12-21. This patch release fixes history deletion,
+comment author names, and VPN exit recovery. The rollout still needs the
+PostgreSQL schema updates introduced in [1.24.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.0)
+when starting from 1.23.0. PostgreSQL, Garage, and Dragonfly retain their
+existing image pins.
 
 - Upstream's installer now uses Go exclusively, with no separate Go Compose
   override. Bandit's Podman units already run the Go image and do not use
@@ -107,14 +109,14 @@ pins.
    Verify all seven units, `sudo -n podman exec typetype-server /ko-app/typetype-server health`,
    readiness of both databases and Garage, and all five loopback version
    endpoints (`/api/version` and `/api/version/{web,server,token,downloader}`).
-   They should report 1.24.0. Before ending the maintenance window, verify
+   They should report 1.24.1. Before ending the maintenance window, verify
    strict unauthenticated denial/redirect and authenticated login, existing
    history and playlists, playback/seek/resume, event delivery, and the full
    download lifecycle through `https://tube.basn.se`. Check that the
    subscription feed recovers after a restart. Test linked accounts if used.
 5. To roll back, quiesce ingress and stop the entire stack before changing
    generations. Preserve and reconcile post-upgrade writes or explicitly
-   accept their loss. Restore the complete pre-1.24.0 storage set before
+   accept their loss. Restore the complete pre-upgrade storage set before
    activating the 1.23.0 generation, including Garage metadata **and** objects
    and the existing approval marker. This rollback keeps Garage at 2.6.0.
 

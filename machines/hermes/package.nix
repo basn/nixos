@@ -51,7 +51,7 @@ base.override {
   extraDependencyGroups = [ "firecrawl" ];
   extraPythonPackages = [ localFixes ];
   # The upstream Nix package defaults to 0.0.0. Stamp the stable ancestor
-  # v1.0.6 and the verified distance to the locked canary (364f6582).
-  version = "1.0.6";
-  distance = 489;
+  # v1.0.8 and the verified distance to the locked canary (7911d196).
+  version = "1.0.8";
+  distance = 197;
 }

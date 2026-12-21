@@ -1,10 +1,10 @@
 diff --git a/terminal_backends/process_registry.py b/terminal_backends/process_registry.py
-index 5b4d64d..ef2e2cf 100644
+index f81ba77..db98682 100644
 --- a/terminal_backends/process_registry.py
 +++ b/terminal_backends/process_registry.py
-@@ -41,7 +41,8 @@ from terminal_backends.process_registry_ownership import ProcessOwnershipMixin
- from terminal_backends.process_registry_termination import ProcessTerminationMixin
- from terminal_backends.process_registry_results import load_completed_results, output_tail, save_completed_result
+@@ -42,7 +42,8 @@ from terminal_backends.process_registry_termination import ProcessTerminationMixin
+ from terminal_backends.process_registry_results import (
+     completion_handoff, continued_result, load_completed_results, output_tail, save_completed_result)
  from terminal_backends.process_registry_env_log import (
 -    fallback_exit_code, log_delta_command, parse_log_delta_reply, unreachable_tick)
 +    fallback_exit_code, final_log_snapshot_command, log_delta_command, parse_final_log_snapshot,
@@ -12,7 +12,7 @@ index 5b4d64d..ef2e2cf 100644
  from terminal_backends.process_registry_wsl import _is_wsl_launcher_command
  from terminal_backends.process_registry_wait import ProcessLingerMixin, max_wait_timeout
  from tools.process_registry_stdin import send_pty_eof, write_pty
-@@ -1010,8 +1011,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
+@@ -1012,8 +1013,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
      def _env_poller_loop(self, session: ProcessSession, env: Any, log_path: str, pid_path: str, exit_path: str):
          """Background thread: poll a sandbox log file for non-local backends.
 
@@ -23,7 +23,7 @@ index 5b4d64d..ef2e2cf 100644
          q = shlex.quote
          prev_output_bytes = 0  # byte offset already read from the log (bytes, not chars: the shell counts bytes)
          while not session.exited:
-@@ -1022,27 +1023,31 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
+@@ -1024,27 +1025,31 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                  if unreachable_tick(env, result, session):  # the poll never reached the process: not an exit
                      continue
                  reply = parse_log_delta_reply(result.get("output", ""))

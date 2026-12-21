@@ -84,11 +84,10 @@ overlay in [`default.nix`](default.nix) disables only `panfrost-virtio` in the
 32-bit Mesa used by graphics and Steam. AMD and Intel virtio support, the
 rest of 32-bit graphics, and x86_64 Mesa keep their existing settings.
 
-At the next `nixpkgs-unstable-small` or Mesa update, check whether the packaged
-Mesa includes [upstream fix `e47f53b9`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/e47f53b945d1e9e1fe1d1ed617835c9d7aa0d470)
-or an equivalent backport. Test-build battlestation's `pkgs.pkgsi686Linux.mesa`
-with the overlay removed and remove the workaround permanently once the fixed,
-unmodified package builds with Panfrost virtio enabled.
+The pinned `nixpkgs-unstable-small` revision `728ba4f035f2` applies
+[upstream fix `e47f53b9`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/e47f53b945d1e9e1fe1d1ed617835c9d7aa0d470).
+The overlay stays in place until battlestation's `pkgs.pkgsi686Linux.mesa`
+builds with Panfrost virtio enabled and the overlay removed.
 
 ## Boot console
 

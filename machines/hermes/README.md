@@ -169,8 +169,8 @@ The gateway serves these read-only assets directly from the package.
 
 ### Local patch validation
 
-The locked canary is `364f6582025d4c9c85690e1030924699f175b02d`, 489 commits
-after `v1.0.6`. `package.nix` supplies that version and distance because
+The locked canary is `7911d1967194b2fa9bfb659c8576000d875231b2`, 197 commits
+after `v1.0.8`. `package.nix` supplies that version and distance because
 the upstream Nix package still defaults to `0.0.0`. Check both on each
 named-input update; remove the overrides when upstream stamps the correct
 release and canary metadata itself.

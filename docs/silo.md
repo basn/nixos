@@ -53,21 +53,18 @@ establish a future activation time.
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3560 Linux/amd64 child manifest**
-  `sha256:19e7f2273f2472232c94c42994977d4de4a300216b9b5b60104aca73b0b84641`.
-  The registry `build-3560` index digest was
-  `sha256:6613c5281e5f939033278cee66ce103ea8afd748a1c5f638ac3f2c7ac1845bcf`.
-  On 2026-12-19 UTC, `build-3560` was the highest numbered build tag listed by
-  GHCR. The index, child manifest, and image configuration were hash-verified.
-  The configuration digest is
-  `sha256:aabe441718f4360fa291725ca21832af979d84f9c51611eb9b7ba7c7fd961f36`;
-  it reports `linux/amd64`, `build-3560`, and revision
-  [`7d4858285c2a2e7a7fdf510d3201240238d8c25c`](https://github.com/Silo-Server/silo-server/tree/7d4858285c2a2e7a7fdf510d3201240238d8c25c).
-  The source revision tag resolves to the same index. The
-  [upstream Docker Image workflow](https://github.com/Silo-Server/silo-server/actions/runs/50448786420)
-  published the omnibus image for that revision, and the matching
-  [upstream CI run](https://github.com/Silo-Server/silo-server/actions/runs/50448427035)
-  passed. This verification covers the repository pin.
+  **build-3589 Linux/amd64 child manifest**
+  `sha256:976c1f696a0499819e8afc8d0d3b9b180f29d06d3be59fa68dcbee2199e72106`.
+  The registry `build-3589` index digest is
+  `sha256:bdb2712842d8e09e15d1abba211603cfebfe0705e00a274bf74124dcd2bec801`.
+  The index, child manifest, and image configuration were hash-verified on
+  2026-12-21. The configuration digest is
+  `sha256:97dac2c0817b93e9d5f006aacfd1eb70eefe5d07b97829a66995232c2b9515d5`;
+  it reports `linux/amd64`, `build-3589`, and revision
+  [`117e792bf8784d50f7813f7403e4c92d9a92a422`](https://github.com/Silo-Server/silo-server/tree/117e792bf8784d50f7813f7403e4c92d9a92a422).
+  The matching upstream [Docker Image workflow](https://github.com/Silo-Server/silo-server/actions/runs/50650454087)
+  and [CI run](https://github.com/Silo-Server/silo-server/actions/runs/50649420016)
+  passed.
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
   `transcode → /tmp/silo-transcode`, and
@@ -222,7 +219,17 @@ offline refresh tokens. On offboarding, also revoke/disable the Silo account
 and its sessions rather than assuming Authentik group removal revokes
 already-issued Silo tokens.
 
-## Upgrading from build-3552 to build-3560
+## Upgrading from build-3560 to build-3589
+
+The [source comparison](https://github.com/Silo-Server/silo-server/compare/7d4858285c2a2e7a7fdf510d3201240238d8c25c...117e792bf8784d50f7813f7403e4c92d9a92a422)
+adds application migrations for custom tags, native resume samples, task
+timestamps, and deferred movie extras. Before publishing, coordinate Bandit's
+auto-upgrade and verify the pre-upgrade recovery point. Use the existing
+[maintenance hold](#public-enrollment-and-maintenance-hold) and
+[private verification procedure](#private-verification-release-and-recovery)
+for an authorized activation.
+
+## Earlier upgrade from build-3552 to build-3560
 
 The omnibus build retains PostgreSQL 18 at `/config/postgres/data`, bundled
 Redis, FFmpeg `8.1.3-silo7`, and the Intel QSV runtime selection. The new
