@@ -102,6 +102,8 @@ in
     "/var/lib/hermes" = {
       device = "osdisk/hermes";
       fsType = "zfs";
+      # Default and desktop profile activation write state before ordinary mounts.
+      neededForBoot = true;
     };
     "/boot" = {
       device = "/dev/disk/by-label/boot";

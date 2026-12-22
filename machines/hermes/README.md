@@ -405,6 +405,26 @@ from the coordinated backups with both runtimes stopped; restoring all of
 data until recovery is verified. Check the old listeners, gateway, terminal
 tools, scrape and queued crawl after rollback.
 
+## State dataset and boot activation
+
+The initrd mounts `osdisk/hermes` at `/var/lib/hermes` before the upstream
+`hermes-agent-setup` activation and the subsequent desktop profile activation.
+Both write persistent state before ordinary mounts are available; without the
+early mount, their writes could land on `osdisk/var` and be hidden when the
+Hermes dataset mounts.
+
+The upstream activation regenerates the default profile's
+`/var/lib/hermes/.hermes/.env` from declared environment settings and any
+configured module environment files. Before the first boot or activation with
+the early mount, check for manually added keys that are not declared and
+verify that a protected, recoverable backup of `osdisk/hermes` includes the
+existing `.env`. Check key names only, without printing values, and migrate
+any required unmanaged keys to the appropriate managed environment or secret
+source. After boot, verify
+`findmnt -rn -o SOURCE,FSTYPE --mountpoint /var/lib/hermes` reports
+`osdisk/hermes zfs`, and confirm both profiles and the required environment
+keys are present without displaying secrets.
+
 ## Desktop profile
 
 The default audit profile and the named `desktop` profile share the existing

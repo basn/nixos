@@ -44,6 +44,7 @@ in {
   multiplex = hermes.settings.gateway.multiplex_profiles;
   backendMode = hermes.backend.mode;
   inherit (hermes) stateDir workingDirectory;
+  stateMount = { inherit (h.fileSystems.${hermes.stateDir}) device fsType neededForBoot; };
   inherit (h.systemd.services.hermes-agent.environment) HERMES_HOME;
   services = builtins.attrNames h.systemd.services;
   auditUnits = h.basn.hermesAudit.units;
@@ -116,6 +117,7 @@ assert cfg["dashboardSettings"] == {
 }
 assert cfg["multiplex"] and cfg["backendMode"] == "none"
 assert cfg["stateDir"] == "/var/lib/hermes"
+assert cfg["stateMount"] == {"device": "osdisk/hermes", "fsType": "zfs", "neededForBoot": True}
 assert cfg["workingDirectory"] == "/var/lib/hermes/workspace"
 assert cfg["HERMES_HOME"] == "/var/lib/hermes/.hermes"
 assert "hermes-agent" in cfg["services"]
