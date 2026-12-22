@@ -53,17 +53,17 @@ establish a future activation time.
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3589 Linux/amd64 child manifest**
-  `sha256:976c1f696a0499819e8afc8d0d3b9b180f29d06d3be59fa68dcbee2199e72106`.
-  The registry `build-3589` index digest is
-  `sha256:bdb2712842d8e09e15d1abba211603cfebfe0705e00a274bf74124dcd2bec801`.
+  **build-3631 Linux/amd64 child manifest**
+  `sha256:8c701300cac2644548b08ab8fcd9a27b809e0fb1fe0257f79fd904c3fc837e92`.
+  The registry `build-3631` index digest is
+  `sha256:26061008ba0cdf3f4038532abbe1e77d6f6ece850ddf4f8250a7163a0b71a7f1`.
   The index, child manifest, and image configuration were hash-verified on
-  2026-12-21. The configuration digest is
-  `sha256:97dac2c0817b93e9d5f006aacfd1eb70eefe5d07b97829a66995232c2b9515d5`;
-  it reports `linux/amd64`, `build-3589`, and revision
-  [`117e792bf8784d50f7813f7403e4c92d9a92a422`](https://github.com/Silo-Server/silo-server/tree/117e792bf8784d50f7813f7403e4c92d9a92a422).
-  The matching upstream [Docker Image workflow](https://github.com/Silo-Server/silo-server/actions/runs/50650454087)
-  and [CI run](https://github.com/Silo-Server/silo-server/actions/runs/50649420016)
+  2026-12-22. The configuration digest is
+  `sha256:9c3ba1154f9d88e0774104f970729e8ca52313e11f3bb887efcc4d34557f82a4`;
+  it reports `linux/amd64`, `build-3631`, and revision
+  [`97820b4471e049c2bc377cdf0ad35bb55488a65e`](https://github.com/Silo-Server/silo-server/tree/97820b4471e049c2bc377cdf0ad35bb55488a65e).
+  The matching upstream [Docker Image workflow](https://github.com/Silo-Server/silo-server/actions/runs/50963973615)
+  and [CI run](https://github.com/Silo-Server/silo-server/actions/runs/50962937952)
   passed.
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
@@ -219,7 +219,22 @@ offline refresh tokens. On offboarding, also revoke/disable the Silo account
 and its sessions rather than assuming Authentik group removal revokes
 already-issued Silo tokens.
 
-## Upgrading from build-3560 to build-3589
+## Upgrading from build-3589 to build-3631
+
+The [source comparison](https://github.com/Silo-Server/silo-server/compare/117e792bf8784d50f7813f7403e4c92d9a92a422...97820b4471e049c2bc377cdf0ad35bb55488a65e)
+adds three startup PostgreSQL schema migrations for watchlist arrival tracking,
+retry scheduling, and passkey approvals. The omnibus image retains PostgreSQL
+18 and updates FFmpeg to `8.1.3-silo8`. Before activation, coordinate Bandit's
+auto-upgrade and verify recoverable PostgreSQL and `/config` backups and the
+separately stored master key. Silo's automatic
+[before-upgrade backup](https://github.com/Silo-Server/silo-server/blob/97820b4471e049c2bc377cdf0ad35bb55488a65e/docs/architecture/backups.md#before-upgrades)
+is database-only. If rolling back after migration, use the verified pre-upgrade
+recovery point rather than assuming the old image can use the migrated database.
+Use the [maintenance hold](#public-enrollment-and-maintenance-hold) and
+[private verification procedure](#private-verification-release-and-recovery)
+to check readiness, OIDC, playback and Intel QSV before reopening ingress.
+
+## Earlier upgrade from build-3560 to build-3589
 
 The [source comparison](https://github.com/Silo-Server/silo-server/compare/7d4858285c2a2e7a7fdf510d3201240238d8c25c...117e792bf8784d50f7813f7403e4c92d9a92a422)
 adds application migrations for custom tags, native resume samples, task

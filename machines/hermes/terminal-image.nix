@@ -65,7 +65,7 @@ let
   };
 in
 pkgs.dockerTools.buildLayeredImage {
-  name = "hermes-audit-terminal";
+  name = "localhost/hermes-audit-terminal";
   contents = [ root ];
   extraCommands = ''
     mkdir -p tmp workspace root usr etc/ssh run/hermes-audit
@@ -75,6 +75,7 @@ pkgs.dockerTools.buildLayeredImage {
   config = {
     Cmd = [ "/bin/bash" ];
     WorkingDir = "/workspace";
+    Labels."org.basn.podman.keep" = "true";
     Env = [
       "PATH=/bin:/usr/bin"
       "SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt"

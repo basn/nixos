@@ -29,12 +29,13 @@ on the next scheduled upgrade. Coordinate the deployment window and **stage
 the checkpoint and image before merging the change to `main`**. CI does not
 stage these artifacts or gate auto-upgrades.
 
-Use the exact `linux/amd64` manifest from the official
-[Qwen4 vLLM recipe](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B). The
+Use the exact `linux/amd64` manifest for the image in the official
+[Qwen4 vLLM recipe for H100/BF16](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=h100&variant=bf16&features=tool_calling%2Creasoning%2Ctext_only).
+On 2026-12-22, the
 [`qwen4` Docker Hub tag](https://hub.docker.com/v2/repositories/vllm/vllm-openai/tags/qwen4)
-still selected the tested manifest on 2026-12-18. The recipe targets vLLM
-0.36.0, which was not released as of that check. The index, `linux/amd64`
-manifest, and image configuration were checked by SHA-256:
+still resolved to the pinned platform manifest through a multi-platform index.
+The recipe targets vLLM 0.36.0; the latest published release was 0.35.0.
+Stage the platform manifest shown here:
 
 ```sh
 image=docker.io/vllm/vllm-openai@sha256:5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae
@@ -45,6 +46,8 @@ sudo podman image exists "$image"
 The unit uses `pull = "never"`; a cached mutable tag alone is not the staging
 check. The tested image reported vLLM `0.1.dev26393+gf247de72b`.
 
+As of 2026-12-22, the pinned revision was still the latest on the
+[upstream BF16 checkpoint’s `main` branch](https://huggingface.co/Qwen/Qwen4-35B-A3B/commits/main).
 The 113.7 GB production checkpoint goes under
 `/var/lib/skynet-qwen4-bf16/c93e56b88723044caa5fb44d752795e41f7a0cc8/`.
 Keep the previous Qwen4 revision and receipt if staged, the Qwen3.8 checkpoint

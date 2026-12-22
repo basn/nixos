@@ -266,6 +266,10 @@ retaining the non-Alpine variant, data path and ownership. On 2026-11-15 the
 Docker Hub index digest matched its locally calculated SHA-256 and its
 linux/amd64 manifest/configuration was verified. This is not a deployment.
 
+On 2026-12-22, the same-tag Debian Trixie rebuild was hash-verified and pinned
+for both TypeType and Authentik. It retains PostgreSQL 17.12 and the existing
+data layout; it does not require a PostgreSQL major upgrade.
+
 Before deployment, follow the shared
 [PostgreSQL maintenance gates](../machines/services/README.md#postgresql-security-maintenance-gate)
 and [17.12 release notes](https://www.postgresql.org/docs/release/17.12/).

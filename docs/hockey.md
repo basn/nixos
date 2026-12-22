@@ -133,10 +133,15 @@ sops --encrypt --input-type binary --output-type json \
 ```
 
 Keep binary input mode: structured JSON encryption would expose selector keys.
-SOPS provisions `/run/secrets/hockey-players` as root:root, mode `0400`, on
-successful system activation or boot. The root-running terminal sandbox mounts
-it read-only at `/run/hockey-players.json`. Building alone neither decrypts nor
-deploys the secret; no manual host plaintext setup is needed.
+SOPS provisions `/run/secrets/hockey-players` as `root:hermes`, mode `0440`,
+on successful system activation or boot. This gives the host `hermes` account
+and other members of that group read access; ownership and write control remain
+with root. The rootless audit sandbox maps container root to the host `hermes`
+account and mounts the file read-only at `/run/hockey-players.json`. The desktop
+sandbox has no matching mount. The profiles share the host account, so this is a
+mount distinction, not isolation from processes with host `hermes` access.
+Building alone neither decrypts nor deploys the secret; no manual host plaintext
+setup is needed.
 
 Initial migration and later renewals require separately authorized sandbox
 recreation: existing file bind mounts retain the old secret generation, and a
@@ -146,7 +151,7 @@ Hermes and the old sandbox before replacement, preserving the stopped container
 until verification succeeds.
 
 Before authorized recreation, verify the runtime secret resolves to a **regular
-file**, owned by root:root with mode `0400`, without displaying its contents.
+file**, owned by `root:hermes` with mode `0440`, without displaying its contents.
 Do not recreate the shared terminal container before this check succeeds:
 a missing bind source may become a directory or prevent container startup,
 breaking unrelated terminal commands too. If decryption fails, defer recreation

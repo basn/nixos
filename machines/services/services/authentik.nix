@@ -55,7 +55,7 @@ in
     backend = "podman";
     containers = {
       authentik-postgres = {
-        image = "docker.io/library/postgres:17.12@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49";
+        image = "docker.io/library/postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a";
         networks = [ "authentik" ];
         environment = {
           POSTGRES_DB = "authentik";

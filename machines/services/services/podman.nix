@@ -21,7 +21,7 @@
     containers = {
       redbot = {
         # Upstream publishes this image from its unversioned master branch.
-        image = "docker.io/phasecorex/red-discordbot:latest@sha256:e3eff210ca146013b3739ca32a5c9bb547210146d14c26b1c61f446c783fc361";
+        image = "docker.io/phasecorex/red-discordbot:latest@sha256:7770fef6accd5e81f217c0b81086e5f893168466d82f95c444228ddf1db9fe30";
         volumes = [
           "/etc/localtime:/etc/localtime:ro"
           "/docker/redbot/:/data"

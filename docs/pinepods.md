@@ -60,12 +60,11 @@ before pushing or deploying.
 
 ## Upgrading Valkey to 9.2.2
 
-On 2026-12-18, `9.2.2-alpine` was the latest stable Alpine release in the
-official [Valkey](https://hub.docker.com/r/valkey/valkey) Docker Hub repository
-and matched the `9-alpine` tag. The index, Linux/amd64 manifest, and image
-configuration were hash-verified. The image retains `valkey-server`,
-`valkey-cli`, and TCP port 6379. PinePods 0.9.2's
-[upstream Compose example](https://github.com/madeofpendletonwool/PinePods/blob/0.9.2/deployment/docker/compose-files/docker-compose-postgres/docker-compose.yml)
+The official [Valkey](https://hub.docker.com/r/valkey/valkey) Docker Hub
+`9.2.2-alpine` rebuild was hash-verified on 2026-12-22 (index, Linux/amd64
+manifest, and image configuration). It refreshes Alpine 3.25.0 to 3.25.1
+and retains Valkey 9.2.2, `valkey-server`, `valkey-cli`, and TCP port 6379.
+The [PinePods 0.9.2 Compose example](https://github.com/madeofpendletonwool/PinePods/blob/0.9.2/deployment/docker/compose-files/docker-compose-postgres/docker-compose.yml)
 still uses Valkey 8. The 0.9.2 Redis client uses standard commands for key
 expiry, atomic OIDC state consumption (`GETDEL`), sets, and pub/sub; the
 [Valkey 9.2.2 release notes](https://github.com/valkey-io/valkey/blob/9.2.2/00-RELEASENOTES)

@@ -30,23 +30,24 @@ let
         // {
           gateway.standalone = false;
           terminal = {
+            inherit (cfg.settings.terminal)
+              container_cpu
+              container_memory
+              docker_extra_args
+              docker_run_as_host_user
+              ;
             backend = "docker";
             cwd = "/workspace";
             timeout = 180;
-            docker_image = "nousresearch/hermes-sandbox:desktop";
+            # Docker Hub's desktop variant; digest-only matches Podman's inspect output.
+            docker_image = "docker.io/nousresearch/hermes-sandbox@sha256:2f0a8d217e564b3a121ad381d35cd6cdfbea2556efae4be813b04dd9fa54b4eb";
             docker_shared_container_key = "desktop-v1";
             docker_mount_cwd_to_workspace = false;
             docker_volumes = [ "${profile}/workspace:/workspace" ];
-            docker_extra_args = [
-              "--dns=10.1.1.8"
-              "--dns-search=."
-            ];
             docker_forward_env = [ ];
             env_passthrough = [ ];
             client_env_passthrough = [ ];
             credential_files = [ ];
-            container_cpu = 2;
-            container_memory = 6144;
             container_disk = 61440;
             container_persistent = true;
             docker_persist_across_processes = true;

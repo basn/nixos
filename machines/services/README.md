@@ -49,19 +49,28 @@ TypeType's public TLS/auth ingress remains here and relays to Bandit; the
 completed cold cutover, user-reported functionality and auto-upgrade pause are documented in
 [`../../docs/typetype.md`](../../docs/typetype.md).
 
-## Network Optimizer 2.12.4 upgrade
+## Network Optimizer 2.12.6 upgrade
 
 Network Optimizer and its companion speed-test image are pinned to
-[2.12.4](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.4).
+[2.12.6](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.6).
 Both GHCR indexes, Linux/amd64 manifests and image configs were checked by
-SHA-256 on 2026-12-19 and match the release revision. The application still
+SHA-256 on 2026-12-22 and match the release revision. The application still
 binds to loopback port 8042 behind Authentik at `network.basn.se`; speed-test
 still publishes only `127.0.0.1:3005`. The data and log paths and read-only
 SSH-key mount are unchanged.
 
-Upstream documents an in-place container upgrade. The changes from 2.12.3 to
-2.12.4 add no database migration. The new VPN Kill Switch audit can flag routes
-that lack WAN blocking; it does not apply gateway rules. The release also adds
+Upstream documents an in-place container upgrade. The
+[2.12.6 migration](https://github.com/Ozark-Connect/NetworkOptimizer/blob/v2.12.6/src/NetworkOptimizer.Storage/Migrations/20261221133537_AddHealthCheckPortCycle.cs)
+adds fields to existing health-check definitions. The new disconnected-device
+check can bounce an upstream switch or gateway port if the remedy is configured.
+[2.12.5](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.5)
+adds optional scheduled full exports. If you omit the credential key from an
+export, keep it separately; restoring without it loses saved credentials and
+Change Control snapshots and disables authenticator-based two-factor login.
+
+The [2.12.4](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.4)
+VPN Kill Switch audit can flag routes that lack WAN blocking; it does not
+apply gateway rules. That release also adds
 Wi-Fi client Satisfaction Reasons (per-reason scores require AP Telemetry),
 corrects false Link Errors on busy links and extends Performance Tweaks support
 to UniFi OS 6.1.12 EA on UCG devices.
@@ -105,8 +114,8 @@ gateway changes. Review these effects for the sites in use:
 After an authorized deployment, verify both containers, the authenticated UI,
 persisted state, speed tests, RTT/traceroute results and enabled blocking
 policies. Review new VPN Kill Switch findings where applicable. The optional
-On-Site/On-Gateway Agent remains at 2.12.3 and is upgraded separately; sites
-already on that Agent version do not need to upgrade it again.
+On-Site/On-Gateway Agent is upgraded separately; upstream recommends 2.12.6
+for sites using a UniFi 5G or LTE modem plugged into a gateway WAN port.
 
 Earlier 2.11 upgrade context: the
 [2.11.5 release](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.5)
@@ -220,9 +229,10 @@ recoverable backups of their persisted state.
 
 ## Red-DiscordBot startup update
 
-The PhasecoreX `latest` (`core-audio`) image is pinned to the Docker Hub build
-from [commit `dec9805`](https://github.com/PhasecoreX/docker-red-discordbot/commit/dec9805205c33516a76629ee39a439550e6be497).
-The index, Linux/amd64 manifest and config were checked by SHA-256 on 2026-12-18.
+The PhasecoreX `latest` (`core-audio`) image is pinned to the Docker Hub
+[base-image rebuild](https://github.com/PhasecoreX/docker-red-discordbot/actions/runs/50551005974)
+of [commit `dec9805`](https://github.com/PhasecoreX/docker-red-discordbot/commit/dec9805205c33516a76629ee39a439550e6be497).
+The index, Linux/amd64 manifest and config were checked by SHA-256 on 2026-12-22.
 The image keeps Python 3.11 and the existing `/docker/redbot` to `/data` and
 read-only local-time mounts. Preserve the existing config, bot credentials,
 settings and cogs in `/data`; if the configured datastore is external, back
@@ -284,10 +294,12 @@ reference changed.
 
 ## PostgreSQL security maintenance gate
 
-Authentik uses refreshed Docker Hub builds of PostgreSQL 17.12 on Debian
-Trixie and Redis 7.4.12 on Alpine 3.22. The registry indexes, `linux/amd64`
-manifests, and configurations were checked by SHA-256 on 2026-12-18.
-The images retain the same database versions, entrypoints, and data paths.
+Authentik and TypeType share the refreshed Docker Hub PostgreSQL 17.12
+image on Debian Trixie. The rebuild updates the base layers and retains
+the PostgreSQL package version, entrypoint, and data path. Authentik's
+Redis 7.4.12 on Alpine 3.22 still matches its existing pin. Both registry
+indexes, Linux/amd64 manifests, and configs were checked by SHA-256 on
+2026-12-22.
 
 The original PostgreSQL upgrade from 17.11 to 17.12 fixes
 [CVE-2026-6460](https://www.postgresql.org/support/security/CVE-2026-6460/)

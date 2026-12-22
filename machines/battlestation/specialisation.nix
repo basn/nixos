@@ -7,13 +7,13 @@ let
   enableVrSpecialisation = false;
 
   monadoPimax = pkgs.monado.overrideAttrs (oldAttrs: {
-    version = "25.1.0-pimax-16792a6";
+    version = "25.1.0-pimax-36dde1f";
     src = pkgs.fetchFromGitLab {
       domain = "gitlab.freedesktop.org";
       owner = "Coreforge";
       repo = "monado";
-      rev = "16792a6f26210faca082d192a8fa9fbf625ab1d9";
-      hash = "sha256-M7bjfHS4h0GQ/77PuIxEVvhFZl4dDPVas19/oSfoGCk=";
+      rev = "36dde1f62dddb35ceb53bdc5f61185af42e6c346";
+      hash = "sha256-haxCHcBTX5IoGLUpXhO0GWoaiW5l4j7pIIGKdY7SWt8=";
     };
     patches = [ ];
     meta = oldAttrs.meta // {
@@ -25,8 +25,8 @@ let
     domain = "gitlab.freedesktop.org";
     owner = "othello7";
     repo = "pimax-distortion";
-    rev = "a64c75ed9f4f3bd71847e6daa4b882e38bb5cb07";
-    hash = "sha256-33cimiRQgJkL9xj7Y7cJgiCdRXGqFG9qqdNvx4gm5i8=";
+    rev = "6e948bd36029d31f5bb9267d8d23c1cd637c3eec";
+    hash = "sha256-fG2fGzladlPMNjD4CRpk8edVqBVjihn2tIeSMZ2m8h8=";
   };
 
   vrKernelPatches = [

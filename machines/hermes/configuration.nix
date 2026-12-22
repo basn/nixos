@@ -12,8 +12,8 @@ let
   officialPlugins = pkgs.fetchFromGitHub {
     owner = "NousResearch";
     repo = "hermes-official-plugins";
-    rev = "a2cd37a61a887b9f82125be046bb7e096e349610";
-    hash = "sha256-qf8kYy+2cY9/fK4lZZkymNTcrUxJ9PZukwF5b2MdlOo=";
+    rev = "f8af18119e300bcc4bc6afaa49058ece21fc52d2";
+    hash = "sha256-V6LdAeAgj6EB5lCLenZ4pzUrlJnXBUJDvNTmzm4h33w=";
   };
   homeAssistantPlugin = pkgs.runCommand "homeassistant" { } ''
     cp -r ${officialPlugins}/homeassistant "$out"
@@ -27,11 +27,17 @@ let
   # nixpkgs package builds again with a compatible FastMCP 4 / MCP 2 stack:
   # https://github.com/NixOS/nixpkgs/pull/563493
   mcpNixos = inputs.mcp-nixos.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  firecrawlPrerequisites = [
+    "systemd-tmpfiles-setup.service"
+    "nftables.service"
+  ]
+  ++ lib.optional config.sops.useSystemdActivation "sops-install-secrets.service";
 in
 {
   imports = [
     ../../modules/hermes-audit.nix
     ./desktop-profile.nix
+    (import ./terminal-runtime.nix { inherit hermesUid terminalImage; })
   ];
   # Hermes launches cron workers in transient user scopes so they survive a
   # gateway restart. Keep the existing on-disk UID stable and ensure its user
@@ -44,9 +50,12 @@ in
     enable = true;
     units = [
       "hermes-agent.service"
-      "docker.service"
+      "hermes-terminal-image.service"
     ];
   };
+  # The shared SSH module opens the port globally by default. Use the private
+  # source rules below and leave mesh peer authorization to NetBird's ACL.
+  services.openssh.openFirewall = lib.mkForce false;
   boot = {
     initrd.availableKernelModules = [
       "ahci"
@@ -57,7 +66,7 @@ in
       "virtio_scsi"
       "xhci_pci"
     ];
-    kernelModules = [ ];
+    kernelModules = [ "fuse" ];
     supportedFilesystems = [ "zfs" ];
     zfs = {
       extraPools = [ "osdisk" ];
@@ -128,26 +137,18 @@ in
             ct state established,related accept
             ip daddr 10.1.1.8 udp dport 53 accept
             ip daddr 10.1.1.8 tcp dport { 53, 443 } accept
+
+            # Rootless pasta opens host sockets as Hermes, not on a bridge.
+            meta skuid ${toString hermesUid} ip daddr { 10.1.1.8, 10.1.1.10 } tcp dport 22 accept
+            # An address of this host (including its NetBird IP) can arrive
+            # through lo and bypass input filtering. Keep actual loopback for
+            # native gateway clients; pasta does not map it into the sandbox.
+            meta skuid ${toString hermesUid} ip daddr != 127.0.0.0/8 fib daddr type local reject
             ip daddr 100.64.0.0/10 accept
             ip daddr 10.0.0.0/8 reject
             ip daddr 172.16.0.0/12 reject
             ip daddr 192.168.0.0/16 reject
-            ip daddr 100.64.0.0/10 reject
             ip daddr 169.254.0.0/16 reject
-          }
-
-          chain forward {
-            type filter hook forward priority 10; policy accept;
-
-            iifname "docker0" ip daddr 10.1.1.8 udp dport 53 accept
-            iifname "docker0" ip daddr 10.1.1.8 tcp dport { 22, 53, 443 } accept
-            iifname "docker0" ip daddr 100.64.0.0/10 accept
-
-            iifname "docker0" ip daddr 10.0.0.0/8 reject
-            iifname "docker0" ip daddr 172.16.0.0/12 reject
-            iifname "docker0" ip daddr 192.168.0.0/16 reject
-            iifname "docker0" ip daddr 100.64.0.0/10 reject
-            iifname "docker0" ip daddr 169.254.0.0/16 reject
           }
         '';
       };
@@ -158,6 +159,7 @@ in
         ip saddr 10.0.0.0/8 tcp dport 22 accept
         ip saddr 172.16.0.0/12 tcp dport 22 accept
         ip saddr 192.168.0.0/16 tcp dport 22 accept
+        iifname "${config.services.netbird.clients.default.interface}" ip saddr 100.86.0.0/16 tcp dport 22 accept
         ip saddr 10.1.1.8 tcp dport 9119 accept
         ip saddr 10.1.1.8 tcp dport 8642 accept
       '';
@@ -200,7 +202,6 @@ in
       extraPackages = [
         agentBrowser
         pkgs.chromium
-        pkgs.docker
         pkgs.jq
         mcpNixos
       ];
@@ -208,7 +209,6 @@ in
         AGENT_BROWSER_EXECUTABLE_PATH = "${pkgs.chromium}/bin/chromium";
         AGENT_BROWSER_ENGINE = "chrome";
         HASS_URL = "https://hass.basn.se";
-        HERMES_DOCKER_BINARY = "${pkgs.docker}/bin/docker";
         FIRECRAWL_API_URL = "http://127.0.0.1:3002";
         SEARXNG_URL = "https://search.basn.se";
       };
@@ -272,10 +272,6 @@ in
           # Use a new identity for this immutable image; activation must quiesce
           # the previous terminal sandbox before the new one shares its workspace.
           docker_shared_container_key = "audit-${terminalImage.imageTag}-cron-output-v3";
-          docker_extra_args = [
-            "--dns=10.1.1.8"
-            "--dns-search=."
-          ];
           docker_forward_env = [ "GITHUB_TOKEN" ];
           env_passthrough = [
             "HASS_URL"
@@ -287,8 +283,6 @@ in
             "${config.sops.secrets.hermes-audit-ssh.path}:/run/hermes-audit/id_ed25519:ro"
             "${config.sops.secrets.hockey-players.path}:/run/hockey-players.json:ro"
           ];
-          container_cpu = 2;
-          container_memory = 6144;
           container_disk = 61440;
           container_persistent = true;
           docker_persist_across_processes = true;
@@ -423,16 +417,16 @@ in
       sopsFile = ./secrets/hockey-players.json;
       format = "binary";
       owner = "root";
-      group = "root";
-      mode = "0400";
+      group = "hermes";
+      mode = "0440";
     };
     secrets.hermes-audit-ssh = {
       sopsFile = ./secrets/audit-ssh.yaml;
       format = "yaml";
       key = "private_key";
       owner = "root";
-      group = "root";
-      mode = "0400";
+      group = "hermes";
+      mode = "0440";
     };
     secrets.hermes-env = {
       owner = "hermes";
@@ -448,25 +442,7 @@ in
     };
   };
 
-  users.users.hermes.extraGroups = [ "docker" ];
-  users.users.basn.extraGroups = [ "docker" ];
-
   systemd = {
-    services.hermes-terminal-image = {
-      description = "Load the declarative Hermes terminal tool image";
-      requires = [ "docker.service" ];
-      after = [ "docker.service" ];
-      before = [ "hermes-agent.service" ];
-      requiredBy = [ "hermes-agent.service" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-      };
-      restartTriggers = [ terminalImage ];
-      script = ''
-        ${pkgs.docker}/bin/docker load --input ${terminalImage}
-      '';
-    };
     tmpfiles.rules = [
       "d /var/lib/hermes/output 2770 hermes hermes - -"
       "d /var/lib/firecrawl 0750 root root - -"
@@ -474,33 +450,38 @@ in
       "d /var/lib/firecrawl/redis 0750 999 999 - -"
       "d /var/lib/firecrawl/rabbitmq 0750 999 999 - -"
     ];
-    services.hermes-agent = {
-      environment = {
-        DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/${toString hermesUid}/bus";
-        HOME = "/var/lib/hermes";
-        HERMES_HOME = "/var/lib/hermes/.hermes";
-        HERMES_MANAGED = "true";
-        XDG_RUNTIME_DIR = "/run/user/${toString hermesUid}";
+    services =
+      lib.mapAttrs' (
+        _: container:
+        lib.nameValuePair container.serviceName {
+          # Firecrawl's bind mounts and Podman's image store are on /var.
+          unitConfig.RequiresMountsFor = "/var/lib/firecrawl /var/lib/containers/storage";
+          after = firecrawlPrerequisites;
+          requires = firecrawlPrerequisites;
+        }
+      ) config.virtualisation.oci-containers.containers
+      // {
+        hermes-agent = {
+          environment = {
+            DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/${toString hermesUid}/bus";
+            HOME = "/var/lib/hermes";
+            HERMES_HOME = "/var/lib/hermes/.hermes";
+            HERMES_MANAGED = "true";
+            XDG_RUNTIME_DIR = "/run/user/${toString hermesUid}";
+          };
+          requires = [ "user@${toString hermesUid}.service" ];
+          after = [ "user@${toString hermesUid}.service" ];
+          serviceConfig = {
+            EnvironmentFile = config.sops.secrets.hermes-env.path;
+            TimeoutStopSec = 210;
+          };
+        };
       };
-      requires = [ "user@${toString hermesUid}.service" ];
-      after = [ "user@${toString hermesUid}.service" ];
-      serviceConfig = {
-        EnvironmentFile = config.sops.secrets.hermes-env.path;
-        TimeoutStopSec = 210;
-      };
-    };
   };
 
   virtualisation = {
-    docker = {
-      enable = true;
-      autoPrune = {
-        enable = true;
-        dates = "weekly";
-      };
-    };
     oci-containers = {
-      backend = "docker";
+      backend = "podman";
       containers = {
         # See the README for the verified registry snapshot and API build SHA.
         firecrawl-redis = {
@@ -522,6 +503,8 @@ in
         };
         firecrawl-rabbitmq = {
           image = "docker.io/library/rabbitmq:3-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69";
+          # Keep the existing rabbit@hermes Mnesia node and queue data.
+          hostname = "hermes";
           extraOptions = [
             "--network=host"
             "--memory=512m"
@@ -569,7 +552,7 @@ in
           };
         };
         firecrawl-api = {
-          image = "ghcr.io/firecrawl/firecrawl:2.11.977@sha256:ce7a298ec079956a71efc425cc9936428558a4b04c3f6c5a65776d7ca7b80f20";
+          image = "ghcr.io/firecrawl/firecrawl:2.11.986@sha256:3e115a03fe27d39fd0de35c0f2b517f8d3a88f4e95ee9bb8c3e82f6febe10935";
           dependsOn = [
             "firecrawl-redis"
             "firecrawl-rabbitmq"
