@@ -75,6 +75,15 @@ these declarative defaults.
 - Steam, Gamescope support, and 32-bit graphics; the VR specialisation remains
   available but disabled.
 
+## Raw HID access
+
+[`hid.nix`](hid.nix) grants the active local seat user access to `hidraw`
+nodes for the Pulsar X2 CrazyLight (`3710:3414`), its 8K receiver
+(`3710:5406`), and the reported firmware update IDs `3554:f403` and
+`3554:f40a`. It also matches the wired Keychron Q3 HE (`3434:0b31`)
+as an explicit fallback for QMK detection. Each rule matches an exact USB
+vendor/product pair.
+
 ## Temporary i686 Mesa workaround
 
 [nixpkgs PR #604863](https://github.com/NixOS/nixpkgs/pull/604863) enabled

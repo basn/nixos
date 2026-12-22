@@ -11,6 +11,7 @@
     ./audio.nix
     ./cachyos-proton.nix
     ./desktop.nix
+    ./hid.nix
     ./opencode.nix
     ./specialisation.nix
     ./user.nix
