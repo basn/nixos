@@ -1,5 +1,5 @@
 diff --git a/terminal_backends/process_registry.py b/terminal_backends/process_registry.py
-index f81ba77..db98682 100644
+index cc68d26..6587f54 100644
 --- a/terminal_backends/process_registry.py
 +++ b/terminal_backends/process_registry.py
 @@ -42,7 +42,8 @@ from terminal_backends.process_registry_termination import ProcessTerminationMixin
@@ -199,7 +199,7 @@ index 4649a94..1927aab 100644
      if not check_output or check_output.splitlines()[-1].strip() == "0":
          return None
 diff --git a/tests/terminal_backends/test_process_registry_env_poller.py b/tests/terminal_backends/test_process_registry_env_poller.py
-index 2234390..ba97533 100644
+index 4c71390..28f0212 100644
 --- a/tests/terminal_backends/test_process_registry_env_poller.py
 +++ b/tests/terminal_backends/test_process_registry_env_poller.py
 @@ -1,5 +1,6 @@
@@ -243,17 +243,6 @@ index 2234390..ba97533 100644
 
          env = FakeEnv()
 @@ -96,8 +103,9 @@ class TestEnvPollerIncrementalRead:
-             registry,
-             session,
-             [
--                {"output": "8 0 exit:0\nand new"},
-+                {"output": "0 0 exit:0\n"},
-             ],
-+            final=b"and new",
-         )
-         assert session.output_buffer == "already here and new"
-
-@@ -109,8 +117,9 @@ class TestEnvPollerIncrementalRead:
              session,
              [
                  {"output": "11 0 run\nfirst chunk"},     # still running, poll again
@@ -264,7 +253,7 @@ index 2234390..ba97533 100644
          )
          assert "O=0" in commands[0]
          # The second read starts at byte 11, so the first chunk is not sent
-@@ -134,8 +143,9 @@ class TestEnvPollerIncrementalRead:
+@@ -121,8 +129,9 @@ class TestEnvPollerIncrementalRead:
              session,
              [
                  {"output": "11 0 run\nfirst ch hu"},     # still running, poll again
@@ -275,7 +264,7 @@ index 2234390..ba97533 100644
          )
          assert session.output_buffer == "fresh"
 
-@@ -163,12 +173,13 @@ class TestEnvPollerIncrementalRead:
+@@ -150,12 +159,13 @@ class TestEnvPollerIncrementalRead:
              registry,
              session,
              [
@@ -291,7 +280,7 @@ index 2234390..ba97533 100644
          """Sandboxes cap exec starts per minute, so each 2 s tick must cost one
          execute(): no separate liveness probe, no separate exit-code read."""
          session = _make_session(sid="proc_one_exec")
-@@ -180,10 +191,12 @@ class TestEnvPollerIncrementalRead:
+@@ -167,10 +177,12 @@ class TestEnvPollerIncrementalRead:
                  {"output": "2 0 run\na\n"},
                  {"output": "2 2 run\n"},
                  {"output": "4 2 run\nb\n"},
@@ -306,7 +295,7 @@ index 2234390..ba97533 100644
          assert session.output_buffer == "a\nb\nlast\n"
          assert session.exit_code == 7
 
-@@ -197,10 +210,11 @@ class TestEnvPollerIncrementalRead:
+@@ -184,10 +196,11 @@ class TestEnvPollerIncrementalRead:
              session,
              [
                  {"output": f"{len(spoof)} 0 run\n{spoof}"},
@@ -320,7 +309,7 @@ index 2234390..ba97533 100644
          assert session.output_buffer == spoof
          assert session.exit_code == 5
 
-@@ -231,10 +245,11 @@ class TestEnvPollerIncrementalRead:
+@@ -218,10 +231,11 @@ class TestEnvPollerIncrementalRead:
              [
                  {"output": "garbage"},
                  {"output": "0\n"},        # fallback liveness: still running
@@ -334,7 +323,7 @@ index 2234390..ba97533 100644
          assert session.output_buffer == "end"
          assert session.exit_code == 2
 
-@@ -254,9 +269,8 @@ class TestEnvPollerIncrementalRead:
+@@ -241,9 +255,8 @@ class TestEnvPollerIncrementalRead:
      @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a FIFO")
      @pytest.mark.parametrize("shell", [["dash", "-c"], ["busybox", "sh", "-c"], ["sh", "-c"]])
      def test_real_shell_final_output_and_exit_code(self, registry, tmp_path, shell):
@@ -346,7 +335,7 @@ index 2234390..ba97533 100644
          if not shutil.which(shell[0]):
              pytest.skip(f"needs {shell[0]}")
          log, pid, exit_, gate = (tmp_path / f"bg.{ext}" for ext in ("log", "pid", "exit", "gate"))
-@@ -297,8 +311,9 @@ class TestEnvPollerIncrementalRead:
+@@ -284,8 +297,9 @@ class TestEnvPollerIncrementalRead:
          finally:
              for fd in release:
                  os.close(fd)
@@ -358,7 +347,7 @@ index 2234390..ba97533 100644
          assert session.output_buffer == "first\n7 0 exit:0\ntail \u00e9"
          assert session.exit_code == 3
 
-@@ -326,7 +341,7 @@ class TestEnvPollerIncrementalRead:
+@@ -313,7 +327,7 @@ class TestEnvPollerIncrementalRead:
          with patch("terminal_backends.process_registry.time.sleep"), \
              patch.object(registry, "_move_to_finished"):
              registry._env_poller_loop(session, env, str(log), str(pid), str(exit_))
@@ -367,7 +356,7 @@ index 2234390..ba97533 100644
          assert session.output_buffer == "firsttail"
          assert session.exit_code == 7
 
-@@ -341,4 +356,9 @@ class TestEnvPollerIncrementalRead:
+@@ -328,4 +342,9 @@ class TestEnvPollerIncrementalRead:
          q = lambda p: shlex.quote(str(p))
          cmd = log_delta_command(q(log), 0, q(tmp_path / "bg.pid"), q(tmp_path / "bg.exit"))
          out = subprocess.run(["sh", "-c", cmd], capture_output=True, timeout=30, check=False).stdout
@@ -601,7 +590,7 @@ index b34b615..01b1daf 100644
          use_pty=True,
      )
 diff --git a/tests/tools/test_process_registry.py b/tests/tools/test_process_registry.py
-index 5c223ae..81090d0 100644
+index 18aa146..1c9724b 100644
 --- a/tests/tools/test_process_registry.py
 +++ b/tests/tools/test_process_registry.py
 @@ -944,7 +944,8 @@ class TestSpawnEnvSanitization:

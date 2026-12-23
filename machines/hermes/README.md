@@ -155,9 +155,17 @@ Authentik client and redirect URI are the same in both generations.
   adds a separate byte-validated read after exit is observed, including when
   the combined poll replies with an unreadable header. A failed or incomplete
   final read keeps the previous verified output and reports `lost`; a concurrent
-  kill keeps its result. Remove the patch and its two `terminal_backends`
-  module redirects once upstream supplies equivalent final-read validation and
-  passes the bundled regressions.
+  kill keeps its result. Drop the final-read changes once the pinned Hermes
+  input supplies equivalent validation and passes the bundled regressions.
+- The same patch also guards both sandbox liveness probes against invalid
+  PIDs. Bash in POSIX mode can report success for `kill -0` with an empty PID,
+  so a missing, empty, or unreadable PID file can leave a completed process
+  marked as running ([issue #161676](https://github.com/NousResearch/hermes-agent/issues/161676)).
+  Keep the PID guard until the pinned input incorporates
+  [PR #161686](https://github.com/NousResearch/hermes-agent/pull/161686) or an
+  equivalent fix for both probes and the Bash POSIX regression passes. Remove
+  the entire patch and its two `terminal_backends` module redirects once both
+  the final-read and PID fixes are covered upstream.
 
 [`package.nix`](package.nix) builds the service and desktop agent with the
 same fixes and includes Firecrawl. The package installs the three patched
@@ -170,11 +178,12 @@ The gateway serves these read-only assets directly from the package.
 
 ### Local patch validation
 
-The locked canary is `722ffa4bc4c8aa20eed1a6818e2a64f247ca3f1e`, 965 commits
-after `v1.0.8`. `package.nix` supplies that version and distance because
-the upstream Nix package still defaults to `0.0.0`. Check both on each
-named-input update; remove the overrides when upstream stamps the correct
-release and canary metadata itself.
+The locked canary is `f203d997078cea9925df50720d12ba106e432dd1`. The upstream
+Nix package still defaults to `0.0.0`. `package.nix` retains the `v1.0.8`
+version and distance of 965 from the previous pin (`722ffa4b`); the version
+and distance for the current pin have not been verified. Recheck both on
+each named-input update and remove the overrides when upstream supplies
+correct release and canary metadata.
 
 The shared package temporarily limits Hermes's patchelf backport to
 0.19.0–0.19.2. The locked canary still applies the backport unconditionally.
