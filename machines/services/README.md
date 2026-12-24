@@ -49,17 +49,27 @@ TypeType's public TLS/auth ingress remains here and relays to Bandit; the
 completed cold cutover, user-reported functionality and auto-upgrade pause are documented in
 [`../../docs/typetype.md`](../../docs/typetype.md).
 
-## Network Optimizer 2.12.6 upgrade
+## Network Optimizer 2.12.8 upgrade
 
 Network Optimizer and its companion speed-test image are pinned to
-[2.12.6](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.6).
+[2.12.8](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.8).
 Both GHCR indexes, Linux/amd64 manifests and image configs were checked by
-SHA-256 on 2026-12-22 and match the release revision. The application still
-binds to loopback port 8042 behind Authentik at `network.basn.se`; speed-test
-still publishes only `127.0.0.1:3005`. The data and log paths and read-only
-SSH-key mount are unchanged.
+SHA-256 and match the
+[release revision](https://github.com/Ozark-Connect/NetworkOptimizer/tree/514432fb11bcb55b1913a5caf8963ba255bccd19).
+The application binds to loopback port 8042 behind Authentik at
+`network.basn.se`; speed-test publishes only `127.0.0.1:3005`. The data and log
+paths and read-only SSH-key mount are unchanged.
 
 Upstream documents an in-place container upgrade. The
+[2.12.6–2.12.8 comparison](https://github.com/Ozark-Connect/NetworkOptimizer/compare/v2.12.6...v2.12.8)
+adds no database schema migration files. [2.12.7](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.7)
+persists InfluxDB rollup progress and can do one last full pass on first start
+on installations with less than 30 days of monitoring history. The 2.12.8
+zone-based firewall checks can raise new findings, including modem-management
+exposure or VPN kill switch gaps. The modem-management fix drafts a Change
+Control plan for review.
+
+For deployments coming from an older release, the
 [2.12.6 migration](https://github.com/Ozark-Connect/NetworkOptimizer/blob/v2.12.6/src/NetworkOptimizer.Storage/Migrations/20261221133537_AddHealthCheckPortCycle.cs)
 adds fields to existing health-check definitions. The new disconnected-device
 check can bounce an upstream switch or gateway port if the remedy is configured.
@@ -114,8 +124,9 @@ gateway changes. Review these effects for the sites in use:
 After an authorized deployment, verify both containers, the authenticated UI,
 persisted state, speed tests, RTT/traceroute results and enabled blocking
 policies. Review new VPN Kill Switch findings where applicable. The optional
-On-Site/On-Gateway Agent is upgraded separately; upstream recommends 2.12.6
-for sites using a UniFi 5G or LTE modem plugged into a gateway WAN port.
+On-Site/On-Gateway Agent is upgraded separately. Its 2.12.8 update fixes false
+WAN Flood Protection alerts and retains 2.12.6 support for UniFi 5G or LTE
+modems plugged into a gateway WAN port.
 
 Earlier 2.11 upgrade context: the
 [2.11.5 release](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.11.5)

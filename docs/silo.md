@@ -53,18 +53,17 @@ establish a future activation time.
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3631 Linux/amd64 child manifest**
-  `sha256:8c701300cac2644548b08ab8fcd9a27b809e0fb1fe0257f79fd904c3fc837e92`.
-  The registry `build-3631` index digest is
-  `sha256:26061008ba0cdf3f4038532abbe1e77d6f6ece850ddf4f8250a7163a0b71a7f1`.
-  The index, child manifest, and image configuration were hash-verified on
-  2026-12-22. The configuration digest is
-  `sha256:9c3ba1154f9d88e0774104f970729e8ca52313e11f3bb887efcc4d34557f82a4`;
-  it reports `linux/amd64`, `build-3631`, and revision
-  [`97820b4471e049c2bc377cdf0ad35bb55488a65e`](https://github.com/Silo-Server/silo-server/tree/97820b4471e049c2bc377cdf0ad35bb55488a65e).
-  The matching upstream [Docker Image workflow](https://github.com/Silo-Server/silo-server/actions/runs/50963973615)
-  and [CI run](https://github.com/Silo-Server/silo-server/actions/runs/50962937952)
-  passed.
+  **build-3801 Linux/amd64 child manifest**
+  `sha256:af2978433ef361e9fdc3d794d37934938bb9bae6d7851b6e612d29b61bccf313`.
+  The registry `build-3801` index digest is
+  `sha256:bbcc373da4116237820ea2296ff602dbd237c89c181210859e9dd057858d0ee1`.
+  The index, child manifest, and image configuration were verified by SHA-256.
+  The configuration digest is
+  `sha256:6b037e1fe454e2dd716a711a1e2e4f08eae2455b399e612c14757bfd6cfcc445`;
+  it reports `linux/amd64`, `build-3801`, and revision
+  [`8d254e5bca4ea0e11d852de6b25b97c8f240c0f2`](https://github.com/Silo-Server/silo-server/tree/8d254e5bca4ea0e11d852de6b25b97c8f240c0f2).
+  The matching upstream [CI and Docker image workflow](https://github.com/Silo-Server/silo-server/actions/runs/51513913245)
+  passed, including publication.
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
   `transcode → /tmp/silo-transcode`, and
@@ -219,7 +218,28 @@ offline refresh tokens. On offboarding, also revoke/disable the Silo account
 and its sessions rather than assuming Authentik group removal revokes
 already-issued Silo tokens.
 
-## Upgrading from build-3589 to build-3631
+## Upgrading from build-3631 to build-3801
+
+The [source comparison](https://github.com/Silo-Server/silo-server/compare/97820b4471e049c2bc377cdf0ad35bb55488a65e...8d254e5bca4ea0e11d852de6b25b97c8f240c0f2)
+adds 17 PostgreSQL SQL migrations, including backfills, playback control and
+history, activity and match-queue indexes, and library collection statistics.
+Startup can apply previously missing migrations out of order. Allow extra
+time for the first start to run the backup, migrations and index work.
+The [omnibus image](https://github.com/Silo-Server/silo-server/blob/8d254e5bca4ea0e11d852de6b25b97c8f240c0f2/docs/architecture/omnibus-image.md)
+retains PostgreSQL 18 at `/config/postgres/data`, bundled Redis and FFmpeg
+`8.1.3-silo8`. Bandit already runs the omnibus image, so the upstream
+split-Compose migration procedure does not apply.
+
+Before any push that could reach Bandit's auto-upgrade, verify recoverable
+PostgreSQL and `/config` backups and the separately stored master key. The
+automatic [before-upgrade backup](https://github.com/Silo-Server/silo-server/blob/8d254e5bca4ea0e11d852de6b25b97c8f240c0f2/docs/architecture/backups.md#before-upgrades)
+is database-only. If rolling back after migration, use the verified pre-upgrade
+recovery point rather than assuming the old image can use the migrated database.
+Use the [maintenance hold](#public-enrollment-and-maintenance-hold) and
+[private verification procedure](#private-verification-release-and-recovery)
+to check readiness, OIDC, playback and Intel QSV before reopening ingress.
+
+## Earlier upgrade from build-3589 to build-3631
 
 The [source comparison](https://github.com/Silo-Server/silo-server/compare/117e792bf8784d50f7813f7403e4c92d9a92a422...97820b4471e049c2bc377cdf0ad35bb55488a65e)
 adds three startup PostgreSQL schema migrations for watchlist arrival tracking,
