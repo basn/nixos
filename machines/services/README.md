@@ -45,9 +45,10 @@ documented in [the ingress runbook](../../docs/sonarr-radarr.md).
 Services keeps the Jellyfin vhost alongside gated native Silo ingress and an
 Authentik OIDC application limited to direct `friends` members. See the
 [Silo rollout, public gate and recovery checks](../../docs/silo.md).
-TypeType's public TLS/auth ingress remains here and relays to Bandit; the
-completed cold cutover, user-reported functionality and auto-upgrade pause are documented in
-[`../../docs/typetype.md`](../../docs/typetype.md).
+TypeType's public TLS and Authentik ingress remains here and relays to Bandit.
+During the [2026-12-21 TypeType upgrade](../../docs/typetype.md#2026-12-21-upgrade--typetype-go-1241),
+the Services relay returned HTTP 200 and public HTTPS returned an Authentik
+HTTP 302 redirect. Authenticated functionality was not tested for that upgrade.
 
 ## Network Optimizer 2.12.8 upgrade
 

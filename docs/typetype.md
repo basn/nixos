@@ -1,11 +1,9 @@
 # TypeType on Bandit
 
-**Live migration performed with explicit authorization on 2026-11-08.**
-Runtime/data/security checks passed; the user subsequently confirmed authenticated
-application functionality works. See the execution record below. That cutover
-did not repoint auto-upgrades or upgrade images. Both hosts' auto-upgrades were
-paused at cutover. For Bandit's current timer state and the pending container
-upgrade, follow the rollout below.
+Bandit runs TypeType Go 1.24.1 as of the [2026-12-21 upgrade](#2026-12-21-upgrade--typetype-go-1241).
+The [2026-11-08 execution record](#execution-record--2026-11-08-utc) covers the
+original migration from Services, including the user-confirmed authenticated
+functionality at that time.
 
 ## Topology
 
@@ -25,27 +23,28 @@ upgrade, follow the rollout below.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
 
-## Pending rollout — TypeType Go 1.24.1
+## 2026-12-21 upgrade — TypeType Go 1.24.1
 
-**Observed on Bandit on 2026-12-19:** Read-only diagnostics reported TypeType
-1.23.0 at all five loopback version endpoints, with the Go server, Garage
-2.6.0, and Dragonfly 2.2.1 running. These checks did not verify the earlier
-migration procedure, the Garage approval marker, backups, restore rehearsal,
-or authenticated application behavior.
+Bandit generation 98 ran
+[TypeType Go 1.24.1](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.1).
+Four out-of-repository `80-typetype-rollout-generation.conf` systemd drop-ins
+were removed, the TypeType services started, and the automatic PostgreSQL
+schema migration completed without a fresh pre-upgrade backup. These drop-ins
+were separate from the [older Garage readiness override](#garage-readiness-on-bandit).
 
-**After the authorized unmask on Bandit:** Both `nixos-upgrade.service` and
-`nixos-upgrade.timer` were loaded and inactive. The timer was enabled, with
-no next run scheduled while inactive. Starting the persistent timer or
-rebooting Bandit may trigger a missed upgrade immediately.
+All five Bandit loopback version endpoints reported 1.24.1. The relay from
+Services returned HTTP 200, and unauthenticated public HTTPS returned an
+Authentik HTTP 302 redirect. Authenticated functionality was not tested for
+this upgrade.
 
-All four [TypeType image pins](../machines/bandit/services/typetype.nix) now
-target [1.24.1](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.1).
-The GHCR tag indexes, Linux/amd64 manifests, and image configurations were
-hash-verified on 2026-12-21. This patch release fixes history deletion,
-comment author names, and VPN exit recovery. The rollout still needs the
-PostgreSQL schema updates introduced in [1.24.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.0)
-when starting from 1.23.0. PostgreSQL, Garage, and Dragonfly retain their
-existing image pins.
+On 2026-12-19, all five loopback endpoints reported 1.23.0, with the Go server,
+Garage 2.6.0, and Dragonfly 2.2.1 running. All four
+[1.24.1 image pins](../machines/bandit/services/typetype.nix) were hash-verified
+on 2026-12-21 against the GHCR indexes, Linux/amd64 manifests, and image
+configurations. The patch release fixes history deletion, comment author
+names, and VPN exit recovery. The upgrade from 1.23.0 applied the schema
+changes introduced in [1.24.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.24.0);
+the PostgreSQL, Garage, and Dragonfly image pins were unchanged.
 
 - Upstream's installer now uses Go exclusively, with no separate Go Compose
   override. Bandit's Podman units already run the Go image and do not use
@@ -84,41 +83,49 @@ existing image pins.
   PostgreSQL 17 cluster and the `users` and `downloader_jobs` tables in the two
   databases. It does not initialize fresh storage or create a missing database.
 
-### Upgrade procedure
+## Future upgrades and rollback
 
 1. Recheck Bandit's upgrade units before publishing to `main` and coordinate
    the rollout so an automatic upgrade cannot apply the candidate before the
-   backup and readiness gates below. The push triggers build-cache CI;
+   backup and readiness checks. The push triggers build-cache CI;
    Bandit's upgrade service follows `main` independently of CI. Arrange a
    maintenance window and rehearse the upgrade and rollback against an
-   isolated, restored copy of the current stores. Follow the
-   [rollout gates](#typetype-rollout-gates). Confirm the stored auth and encryption
-   configuration will carry over as dotenv values; never rotate these keys as
-   part of the upgrade.
+   isolated, restored copy of the current stores. Confirm the stored auth and
+   encryption configuration will carry over as dotenv values; never rotate
+   these keys as part of the upgrade.
 2. Quiesce public ingress, drain the downloader queue (or explicitly accept
    in-flight and queued job loss), and stop the application writers. Verify
-   Garage health while it is still running. Create and verify logical dumps
-   of both PostgreSQL databases and globals. Then stop
+   Garage health while it is still running. Create and verify logical dumps of
+   `typetype`, `typetype_downloader`, and cluster roles/globals. Then stop
    PostgreSQL, Garage and Dragonfly, and take a verified **cold** snapshot or
    backup of all of `data/typetype` at that same cutover point.
 3. Before the authorized switch, verify the mounted storage and existing
-   Garage approval marker. No new Garage migration or marker creation is
-   required for 1.24.0. If the marker is missing, investigate the dataset and
-   backup history before proceeding.
+   Garage approval marker. If the marker is missing, investigate the dataset
+   and backup history before proceeding. Review the
+   [PostgreSQL maintenance guidance](#postgresql-1712-maintenance) when changing
+   the database image.
 4. Activate the approved Bandit generation while ingress is still quiesced.
    Verify all seven units, `sudo -n podman exec typetype-server /ko-app/typetype-server health`,
    readiness of both databases and Garage, and all five loopback version
    endpoints (`/api/version` and `/api/version/{web,server,token,downloader}`).
-   They should report 1.24.1. Before ending the maintenance window, verify
-   strict unauthenticated denial/redirect and authenticated login, existing
-   history and playlists, playback/seek/resume, event delivery, and the full
-   download lifecycle through `https://tube.basn.se`. Check that the
+   They should report the target version. Before ending the maintenance window,
+   verify strict unauthenticated denial/redirect and authenticated login,
+   existing history and playlists, playback/seek/resume, event delivery, and
+   the full download lifecycle through `https://tube.basn.se`. Check that the
    subscription feed recovers after a restart. Test linked accounts if used.
 5. To roll back, quiesce ingress and stop the entire stack before changing
    generations. Preserve and reconcile post-upgrade writes or explicitly
-   accept their loss. Restore the complete pre-upgrade storage set before
-   activating the 1.23.0 generation, including Garage metadata **and** objects
-   and the existing approval marker. This rollback keeps Garage at 2.6.0.
+   accept their loss. If startup migrated persistent state, restore the complete
+   compatible pre-upgrade storage set before activating the prior generation,
+   including Garage metadata **and** objects and the approval marker appropriate
+   to that recovery point. A generation switch alone does not undo a schema
+   migration. The 2026-12-21 upgrade produced no fresh pre-upgrade recovery point;
+   verify what recovery material is available before planning a rollback.
+
+The `/api/server/events` stream sends 15-second heartbeats and requests
+unbuffered responses. The container and Bandit relays disable buffering, but
+Services' public ingress does not explicitly do so. Verify prompt authenticated
+event delivery through the full public path without bypassing Authentik.
 
 ### Garage guard and older recovery points
 
@@ -137,18 +144,12 @@ command. **Do not run Garage 2.4.1 against upgraded metadata.**
 
 ## Historical repository update — TypeType 1.22.0
 
-Bandit's web, Kotlin server, token, and downloader image pins move together from
+Bandit's web, Kotlin server, token, and downloader image pins moved together from
 1.21.0 to [1.22.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.22.0).
 All four GHCR tag digests, Linux/amd64 manifests, and image configs were
-verified on 2026-12-09. Bandit stays on Kotlin. This change does not enable
-plugins or optional Twitch/Live and does not change the PostgreSQL, Dragonfly,
-or Garage pins.
-
-The release changes YouTube playback and the download flow. Before an
-authorized rollout, follow the [rollout gates](#typetype-rollout-gates).
-Afterward, verify that all four component version endpoints report 1.22.0
-and test authenticated playback, seek/resume, and download completion through
-the public endpoint.
+verified on 2026-12-09. This update kept Kotlin and the PostgreSQL, Dragonfly,
+and Garage pins and did not enable plugins or optional Twitch/Live. The
+release changed YouTube playback and the download flow.
 
 ### Garage readiness on Bandit
 
@@ -169,17 +170,19 @@ all version endpoints reported 1.22.0, and public unauthenticated HTTPS
 redirected to login. Authenticated playback and download completion were not retested.
 
 The initial runtime override was replaced with a persistent, additive
-`ExecStartPre` drop-in. It runs the read-only verifier before the legacy
-initializer only when the generated unit fragment matches the one from
-generation 94. The legacy `ExecStart` is unchanged and still runs its normal
+`ExecStartPre` drop-in named `90-typetype-garage-readiness.conf`. This was a
+separate override from the four removed during the 1.24.1 upgrade. It runs
+the read-only verifier before the legacy initializer only when the generated
+unit fragment matches the one from generation 94. The legacy `ExecStart` is
+unchanged and still runs its normal
 commands after verification, including reapplying the existing grant. A
 generation with the declarative verifier has a different fragment, so the
 drop-in succeeds without running a duplicate verifier or replacing that unit's
 `ExecStart`. The persistent drop-in was loaded without restarting TypeType;
 the next boot was not exercised.
 
-Once the declarative fix is active and the legacy generation no longer needs
-boot protection for rollback, remove only these files and reload systemd:
+If the older override is still present, retire it only once the declarative fix
+is active and rollback no longer needs boot protection for the legacy generation:
 
 ```sh
 sudo -n rm -- /etc/systemd/system.control/typetype-garage-init.service.d/90-typetype-garage-readiness.conf \
@@ -189,20 +192,19 @@ sudo -n rmdir -- /etc/systemd/system.control/typetype-garage-init.service.d \
 sudo -n systemctl daemon-reload
 ```
 
-Check `podman-typetype.service` and the loopback version endpoints after
-activating the declarative fix.
+Check `podman-typetype.service` and the loopback version endpoints after cleanup.
 
 ### Historical repository update — TypeType 1.21.0
 
-Bandit's web, Kotlin server, token, and downloader images move together from
+Bandit's web, Kotlin server, token, and downloader images moved together from
 1.19.1 to [1.21.0](https://github.com/TypeType-Video/TypeType/releases/tag/v1.21.0).
 All four tag digests and Linux/amd64 manifests and configs were verified against
 GHCR on 2026-11-30. Upstream now defaults new installs to Go but keeps the server
-on existing installs. Bandit stays on Kotlin; the phone-as-TV-remote feature
-requires Go and is not part of this update. Optional Twitch/Live remains disabled,
-and the separately managed PostgreSQL, Dragonfly, and Garage pins are unchanged.
+on existing installs. Bandit kept Kotlin; the phone-as-TV-remote feature
+requires Go and was outside this update. Optional Twitch/Live stayed disabled,
+and the separately managed PostgreSQL, Dragonfly, and Garage pins were unchanged.
 
-This only updates the TypeType application image pins. The existing routes,
+This update only changed the TypeType application image pins. The existing routes,
 disabled remote login, downloader `S3_ACCESS_KEY`/`S3_SECRET_KEY` aliases, and
 storage guards are unchanged. The base Compose file, example environment, and
 initializer are identical in upstream 1.19.1, 1.20.0, and 1.21.0. The Go Compose
@@ -216,10 +218,7 @@ channel lookup or search is needed, verify it through the authenticated public
 endpoint and handle any missing proxy routes separately.
 
 The updated Kotlin server runs additional database migrations at startup,
-including device login, YouTube OAuth, and BiliBili session refresh. Before an
-authorized rollout, follow the backup, queue-drain, and verification gates
-below. Verify that all four version endpoints report 1.21.0. The pin update
-does not deploy anything or establish runtime compatibility.
+including device login, YouTube OAuth, and BiliBili session refresh.
 
 ### Historical repository update — TypeType 1.19.1
 
@@ -239,38 +238,22 @@ and changed the `player_engine` column default to `videojs`. Upgrades from befor
 1.18.0 also added Focus/Twitch tables. Downloader migrations were unchanged in
 1.19.1.
 
-### TypeType rollout gates
-
 The `/api/server/events` stream and `/api/admin/server/notice` routes introduced
-in 1.18.0 use the existing API relay. Server events send 15-second heartbeats and
-request unbuffered responses; the container and Bandit relays disable buffering,
-but Services' public ingress does not explicitly do so. Verify prompt
-authenticated event delivery and restart recovery through the full public path;
-buffering/header propagation may need a separately scoped ingress adjustment.
-Do not bypass Authentik to test it.
+in 1.18.0 use the existing API relay.
 
-Before coordinated deployment, obtain fresh recoverable backups of **both
-`typetype` and `typetype_downloader`**, roles/globals and consistent Garage
-metadata/objects, and test restoration. Drain Dragonfly's nonpersistent queues
-or explicitly accept queued/in-flight job loss. No fresh backups are established
-by this update. Follow the PostgreSQL gates below, coordinate host
-auto-upgrades, and verify all four application versions, auth, playback/seek,
-download lifecycle and event/restart recovery after an authorized switch.
-No deployment or runtime compatibility is established by these pins.
+## PostgreSQL 17.12 maintenance
 
-## PostgreSQL 17.12 maintenance gate
-
-The earlier PostgreSQL update moved from 17.11 to 17.12 for
+The earlier PostgreSQL image pin moved from 17.11 to 17.12 for
 [CVE-2026-6460](https://www.postgresql.org/support/security/CVE-2026-6460/),
 retaining the non-Alpine variant, data path and ownership. On 2026-11-15 the
 Docker Hub index digest matched its locally calculated SHA-256 and its
-linux/amd64 manifest/configuration was verified. This is not a deployment.
+linux/amd64 manifest/configuration was verified.
 
 On 2026-12-22, the same-tag Debian Trixie rebuild was hash-verified and pinned
 for both TypeType and Authentik. It retains PostgreSQL 17.12 and the existing
 data layout; it does not require a PostgreSQL major upgrade.
 
-Before deployment, follow the shared
+For future PostgreSQL maintenance, follow the shared
 [PostgreSQL maintenance gates](../machines/services/README.md#postgresql-security-maintenance-gate)
 and [17.12 release notes](https://www.postgresql.org/docs/release/17.12/).
 Back up **both `typetype` and `typetype_downloader`**, cluster roles/globals,
@@ -278,24 +261,22 @@ and consistent Garage metadata/objects; verify recovery using the target image.
 The 2026-11-08 recovery material below is historical, not a fresh or recurring
 backup. Ongoing backup destination/retention remains unresolved. Inventory C
 extensions and preloads across every database and verify rebuilt target libraries
-before deployment; live inventory is unknown. No backup or database changes are
-performed by this patch; all live operations require explicit authorization.
+before deployment; live inventory is unknown.
 
-## Storage prerequisite (performed during cutover)
+## Storage layout and restore requirements
 
-Create a single `data/typetype` ZFS dataset with **inherited encryption** and
-`mountpoint=legacy`, mounted at `/data/typetype`. Separately verify that its
-encryption is enabled, its encryption root is the intended parent, and its
-key is available. Do not create child datasets: `postgres`, `garage-meta`,
-and `garage-data` are ordinary directories within that parent dataset.
+Bandit uses a single `data/typetype` ZFS dataset with **inherited encryption**
+and `mountpoint=legacy`, mounted at `/data/typetype`. On restore, verify that
+encryption is enabled, its encryption root is the intended parent, and its key
+is available. `postgres`, `garage-meta`, and `garage-data` are ordinary
+directories within that dataset.
 
 The declaration neither creates nor encrypts a dataset. The storage service
 requires the mount and checks the exact `findmnt` identity `data/typetype zfs`
 at `/data/typetype`. Missing, wrong, stacked, or unreadable mounts fail closed.
 Both persistent containers require the storage service and mount, repeat the
 mount and data checks before startup, and bind their lifetime to the mount.
-The identity guard does not verify ZFS encryption properties; check those
-before cutover.
+The identity guard does not verify ZFS encryption properties.
 
 | Source retained on Services | Destination on Bandit | Owner/mode |
 | --- | --- | --- |
@@ -318,43 +299,26 @@ and the proposed `10.90.0.1` made those candidates unsuitable.
 TypeType uses that subnet and gateway/DNS resolver `10.91.0.1` together.
 Only the standard local/main/default policy rules were present.
 
-Recheck immediately before cutover. `podman network create --ignore` does
-**not** validate a preexisting `typetype` network: inspect its subnet, gateway,
-and DNS configuration before allowing startup. No network was created during
-repository preparation.
+Recheck for conflicts when restoring or moving the stack.
+`podman network create --ignore` does **not** validate a preexisting `typetype`
+network: inspect its subnet, gateway, and DNS configuration before startup.
 
-## Separately authorized cutover checklist
+## Future cross-host moves
 
-1. Finalize a recoverable backup and verify recovery before changing live
-   services. **Ongoing backup destination and retention remain unresolved**;
-   this change does not introduce a backup system. An old snapshot alone
-   does not guarantee a current or application-consistent recovery point.
-2. Coordinate both hosts' auto-upgrades and Services' container refresh/prune
-   timers so they cannot restart writers or revert the migration. Inspect
-   actual unit/timer state before deciding which operations are needed.
-   Timer/service changes require separate authorization.
-3. Create and verify the encrypted destination dataset, mount identity,
-   recipient availability, network, and relay connectivity. Do not start
-   destination containers against an empty dataset.
-4. Quiesce ingress and stop **all TypeType writers**, including PostgreSQL
-   and Garage. Take a consistent cold copy of all three directories as one
-   migration set, preserving numeric ownership and permissions. Do not copy
-   a running database or Garage metadata independently of its object data.
-   Dragonfly queue state is not persisted or migrated; drain or explicitly
-   accept losing queued/in-flight jobs before stopping writers.
-5. Verify the copy and backup, then coordinate deployment of both prepared
-   host outputs and startup. Keep the original source directories untouched
-   for rollback. Reconfirm `/run/current-system`, relevant units, failed units,
-   mount identity, and focused recent logs without displaying secret values.
-6. Verify public TLS; unauthenticated rejection/redirect; authenticated login;
-   application Authorization forwarding; playback and seek/range requests;
-   download enqueue/completion/retrieval; WebSockets where used; and denial
-   of direct relay access from unauthorized clients. Cut over only after
-   those checks pass. Repository builds cannot establish these live results.
+Follow the [upgrade and rollback procedure](#future-upgrades-and-rollback)
+for backups, queue draining, and stopping writers. Coordinate both hosts'
+auto-upgrades and any refresh/prune jobs that can affect the move. Verify
+destination storage, SOPS recipient availability, network, and relay
+connectivity before startup. Transfer all three storage directories as one
+cold set, preserving numeric owners and permissions, and verify the copy.
+Keep the original source intact for rollback.
 
-Rollback needs coordinated ingress/service changes. Once Bandit accepts new
-writes, simply restarting the old source loses those writes: reconcile them
-or explicitly accept that loss before rollback. Never run both writer sets.
+Verify the running generations, units, mount identity, and focused logs.
+Before ending the maintenance window, check public TLS, application
+Authorization forwarding, WebSockets where used, and denial of direct relay
+access from unauthorized clients, along with the application checks above. To revert a
+move, coordinate the ingress changes and reconcile writes made on the
+destination or explicitly accept losing them. Never run both writer sets.
 
 ## Repository checks
 
@@ -370,8 +334,8 @@ nix build .#nixosConfigurations.bandit.config.system.build.toplevel --no-link --
 nix build .#nixosConfigurations.services.config.system.build.toplevel --no-link --no-update-lock-file
 ```
 
-These commands build/test only; they do not deploy, copy data, create datasets,
-change live timers, or authorize the final migration.
+These commands only build or test repository configuration. Local builds require
+explicit authorization.
 
 ## Execution record — 2026-11-08 UTC
 
@@ -495,26 +459,8 @@ NixOS manages `/etc/systemd/system` as a read-only store symlink on these hosts,
 so the persistent masks were placed in the higher-priority writable
 `/etc/systemd/system.control/`, not conventional `systemctl mask` locations.
 Both service and timer masks survived both relevant configuration switches.
-Bandit's masks were subsequently removed; see the observed state under
-[pending rollout](#pending-rollout--typetype-go-1240).
-
-### Services automation follow-up
-
-Recheck Services' current unit state before acting on the cutover record. If
-the cutover masks are still in place, confirm that publication was separately
-authorized and upstream includes the host migration and downloader fix.
-With explicit authorization to restore upgrades, run these commands on
-Services via `ssh ... "bash -lc 'bash -s'"` or a Bash session:
-
-```sh
-sudo -n rm /etc/systemd/system.control/nixos-upgrade.service /etc/systemd/system.control/nixos-upgrade.timer
-sudo -n rm /var/lib/typetype-migration/auto-upgrade-paused
-sudo -n systemctl daemon-reload
-sudo -n systemctl start nixos-upgrade.timer
-systemctl show nixos-upgrade.timer nixos-upgrade.service -p Id -p LoadState -p ActiveState -p UnitFileState
-```
-
-The existing enabled timer links were preserved; no manual upgrade-service
-start is needed. Check the next scheduled time: a persistent timer may trigger
-promptly if an upgrade was missed. Leaving the masks indefinitely also delays
-security updates, so publication/restoration requires follow-up.
+Bandit's masks were subsequently removed. After unmasking, both units were
+loaded and inactive; the timer was enabled with no next run scheduled while
+inactive. The cutover record does not establish either host's current timer
+state. Recheck live units before future maintenance: starting a persistent
+timer or rebooting can trigger a missed upgrade immediately.

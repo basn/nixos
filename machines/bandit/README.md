@@ -21,9 +21,8 @@ checks. Set a persistent hold before private media, auth, or restore work.
   sandbox and SOPS environment file configured in
   [`services/unpackerr.nix`](services/unpackerr.nix).
 - Storage and applications: Attic, Immich, PinePods, rclone, ZFS scrubs, and
-  Nginx. TypeType's seven containers run here after the authorized migration;
-  see [`../../docs/typetype.md`](../../docs/typetype.md) for validation and the
-  temporary auto-upgrade pause.
+  Nginx. TypeType Go 1.24.1 was verified on Bandit generation 98 on 2026-12-21;
+  see the [upgrade record and recovery guidance](../../docs/typetype.md).
 - Automation: ESPHome Device Builder and the host chassis-fan service.
 - Local inference: CUDA-backed `llama-server` serves Gemma 4 12B IT Q8_0
   (`unsloth/gemma-4-12b-it-GGUF`, `gemma-4-12b-it-Q8_0.gguf`)
@@ -114,6 +113,352 @@ Muxarr deployment, mount safeguards, authentication, and cautious initial setup
 are documented in [`../../docs/muxarr.md`](../../docs/muxarr.md).
 The [Sonarr and Radarr authentication trials](../../docs/sonarr-radarr.md#bandit-external-authentication-trials)
 document trusted direct UI access, existing native API endpoints, and rollback.
+
+## NVIDIA driver before/after benchmark
+
+Run both passes **on Bandit** against the existing `llama-server.service` at
+`http://127.0.0.1:8080`, with `gemma-4-12b-local` already resident. About
+2,160 MiB of free VRAM was observed with the model loaded; check the current
+headroom. Use the live API for all inference. A second model process (including
+`llama-bench` or `llama-cli` with the GGUF) would consume that headroom.
+
+Use the same quiet window for both passes: no other inference clients, Plex or
+Jellyfin transcodes, Immich GPU jobs, or overlapping auto-upgrade. Wait until
+the server is ready and the chassis temperatures settle to similar starting
+conditions. Keep the booted kernel, llama.cpp build and CUDA toolkit, GGUF bytes,
+GPU UUID, workload, server launch options (including context, parallelism and
+KV-cache type), and power/fan settings fixed. Record any other changes; if the
+kernel or CUDA toolkit also changes, label the result a combined comparison.
+This tests a warm, already-loaded server with cold *request* KV: keep the
+existing model, filesystem and CUDA caches in place and use the same warm-up
+sequence. Run the same blocks in order on each generation, without changing
+services, fan controls, GPU clocks or power limits during either pass.
+
+### Identify the running system and GPU
+
+Use a Bash shell on Bandit. Run the blocks below in that same shell. Change
+`phase=before` to `phase=after` for the second pass, and set `PYTHON` to the
+absolute interpreter path from the baseline's `identity.txt`. The setup can
+find a Python already in the current system closure if `python3` is absent from
+`PATH`. If a required tool is unavailable, record the affected check as blocked.
+
+```bash
+set -euo pipefail
+test "$(hostname -s)" = bandit
+phase=before
+umask 077
+run=$(mktemp -d "$HOME/bandit-gpu-$phase.XXXXXX")
+printf 'Results: %s\n' "$run"
+export LC_ALL=C TZ=UTC
+base=http://127.0.0.1:8080
+unit=llama-server.service
+python=${PYTHON:-$(command -v python3 || true)}
+if [[ -z "$python" ]]; then
+  while IFS= read -r pkg; do
+    if [[ -x "$pkg/bin/python3" ]]; then
+      python="$pkg/bin/python3"
+      break
+    fi
+  done < <(nix-store -qR /run/current-system | grep -E '/[^/]+-python3-[0-9]+\.[0-9]+\.[0-9]+$')
+fi
+[[ -x "$python" ]] || { printf 'An installed Python 3 interpreter is required.\n' >&2; exit 1; }
+api() { curl --noproxy '*' -fsS --max-time 10 "$base/$1"; }
+service_state() {
+  systemctl show "$unit" -p MainPID -p NRestarts -p InvocationID -p ActiveState -p SubState
+}
+
+since=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
+systemctl is-active "$unit" bandit-chassis-fans.service
+systemctl list-timers --all nixos-upgrade.timer
+systemctl show nixos-upgrade.service -p ActiveState -p SubState
+service_state > "$run/service-start.txt"
+pid=$(systemctl show "$unit" -p MainPID --value)
+api health > "$run/health-start.json"
+api v1/models > "$run/models.json"
+api props > "$run/props.json"
+
+# Select the GPU holding this exact service process, rather than assuming an index.
+nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader,nounits \
+  > "$run/gpu-processes-start.csv"
+gpu=$(awk -F ', *' -v pid="$pid" '$2 == pid { print $1 }' "$run/gpu-processes-start.csv")
+[[ "$gpu" =~ ^GPU-[a-fA-F0-9-]+$ ]]
+server=$(sudo readlink -f "/proc/$pid/exe")
+gguf=$("$python" -c 'import json, sys; print(json.load(sys.stdin)["model_path"])' < "$run/props.json")
+test -n "$gguf"
+if [[ "$gguf" != /* ]]; then gguf="/proc/$pid/cwd/$gguf"; fi
+{
+  date -u
+  uname -r
+  nixos-version --json
+  readlink -f /run/current-system /run/booted-system/kernel
+  printf 'Python executable: %s\n' "$(readlink -f "$python")"
+  "$python" --version
+  printf 'llama-server executable: %s\n' "$server"
+  "$server" --version
+  sudo awk '$6 ~ /\/lib(cuda|cudart|cublas|ggml-cuda)[^/]*\.so/ {print $6}' "/proc/$pid/maps" \
+    | sort -u
+  cat /proc/driver/nvidia/version
+  lspci -nnk -d 10de:
+  stat -c '%A %U:%G %n' /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia[0-9]*
+  nvidia-smi -i "$gpu"
+  nvidia-smi -i "$gpu" --query-gpu=uuid,name,pci.bus_id,driver_version,vbios_version,power.limit \
+    --format=csv
+} > "$run/identity.txt" 2>&1
+set +e
+```
+
+Check `identity.txt` for NVIDIA bound to the intended PCI device, expected
+kernel/driver versions and usable device nodes. `nvidia-smi` uses NVML; the
+CUDA version in its banner is the driver's supported CUDA level. Verify the
+actual CUDA toolkit stayed fixed using the running llama.cpp build and the
+mapped CUDA toolkit libraries, where dynamically linked.
+
+### Measure idle, prompt processing and decode
+
+The idle window leaves Gemma resident. Load is one client, two discarded
+warm-ups and twelve measured requests, each with the same tokenized prompt
+and 256 generated tokens. The native `/completion` endpoint exposes separate
+prompt/decode timings. It receives the fixed token IDs and `cache_prompt=false`;
+each request must process the entire prompt. A separate OpenAI-compatible chat
+request checks the normal client route and a known answer.
+
+```bash
+(
+set -e
+cat > "$run/inference.py" <<'PY'
+import json
+import math
+import statistics
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+out = Path(sys.argv[1])
+stage = sys.argv[2]
+alias = "gemma-4-12b-local"
+http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+def post(path, payload):
+    request = urllib.request.Request(
+        "http://127.0.0.1:8080/" + path, json.dumps(payload).encode(),
+        {"Content-Type": "application/json"},
+    )
+    with http.open(request, timeout=120) as response:
+        return json.load(response)
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+if stage == "prepare":
+    models = json.loads((out / "models.json").read_text())["data"]
+    require(any(model["id"] == alias for model in models), "Gemma alias missing")
+    prompt = "".join(
+        f"Record {i:03d}: the station logs a clear sky and a steady wind.\n"
+        for i in range(256)
+    ) + "\nThe station log continues:\n"
+    ids = post("tokenize", {"content": prompt, "add_special": True})["tokens"]
+    require(len(ids) >= 1024, "Unexpectedly short prompt")
+    (out / "request.json").write_text(json.dumps({
+        "model": alias, "prompt": ids, "n_predict": 256, "seed": 1234,
+        "temperature": 0, "ignore_eos": True, "cache_prompt": False,
+        "return_tokens": True, "stream": False,
+    }) + "\n")
+    chat = post("v1/chat/completions", {
+        "model": alias, "messages": [
+            {"role": "user", "content": "What is 6 times 7? Reply with only the digits."}
+        ],
+        "temperature": 0, "seed": 1234, "max_tokens": 64, "cache_prompt": False,
+        "chat_template_kwargs": {"enable_thinking": False},
+    })
+    (out / "chat.json").write_text(json.dumps(chat) + "\n")
+    require(chat["model"] == alias and
+            chat["choices"][0]["message"]["content"].strip() == "42",
+            "Chat correctness check failed; inspect chat.json")
+    sys.exit(0)
+
+payload = json.loads((out / "request.json").read_text())
+count = {"warmup": 2, "measured": 12}[stage]
+fields = ("prompt_ms", "prompt_per_second", "predicted_ms", "predicted_per_second", "wall_ms")
+rows = []
+reference = None
+with (out / f"{stage}.jsonl").open("w") as log:
+    for sample in range(1, count + 1):
+        started = time.monotonic()
+        reply = post("completion", payload)
+        wall_ms = 1000 * (time.monotonic() - started)
+        print(json.dumps({"sample": sample, "wall_ms": wall_ms, "reply": reply}),
+              file=log, flush=True)
+        timing = reply["timings"]
+        require(reply["model"] == alias and not reply["truncated"] and
+                reply["stop_type"] == "limit" and
+                timing["prompt_n"] == len(payload["prompt"]) and
+                timing["predicted_n"] == len(reply["tokens"]) == payload["n_predict"],
+                f"Bad alias, cache reuse, truncation or token count on {stage} sample {sample}")
+        row = dict(timing, wall_ms=wall_ms)
+        require(all(math.isfinite(row[key]) and row[key] > 0 for key in fields),
+                f"Invalid timing on {stage} sample {sample}")
+        rows.append(row)
+        if reference is None:
+            reference = reply["tokens"]
+            (out / f"{stage}-tokens.json").write_text(json.dumps(reference) + "\n")
+        require(reply["tokens"] == reference, f"Token drift on {stage} sample {sample}")
+
+for key in fields:
+    values = [row[key] for row in rows]
+    print(f"{key}: median={statistics.median(values):.2f}, "
+          f"min={min(values):.2f}, max={max(values):.2f}")
+PY
+
+"$python" "$run/inference.py" "$run" prepare
+query=timestamp,pstate,utilization.gpu,power.draw,temperature.gpu,memory.used,memory.free
+# Allow the chat check's thermal transient to settle before the idle window.
+sleep 60
+api metrics > "$run/metrics-idle-start.txt"
+sensors > "$run/hwmon-idle.txt"
+timeout 60s nvidia-smi -i "$gpu" --query-gpu="$query" --format=csv -l 1 \
+  > "$run/gpu-idle.csv" 2> "$run/gpu-idle.err" || test "$?" -eq 124
+api metrics > "$run/metrics-idle-end.txt"
+
+"$python" "$run/inference.py" "$run" warmup > "$run/warmup-summary.txt"
+api metrics > "$run/metrics-load-start.txt"
+(
+  nvidia-smi -i "$gpu" --query-gpu="$query" --format=csv -l 1 \
+    > "$run/gpu-load.csv" 2> "$run/gpu-load.err" &
+  sampler=$!
+  trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true' EXIT
+  "$python" "$run/inference.py" "$run" measured | tee "$run/measured-summary.txt"
+  sensors > "$run/hwmon-post-load.txt"
+  kill -0 "$sampler"
+)
+api metrics > "$run/metrics-load-end.txt"
+)
+if (( $? != 0 )); then
+  printf 'Inference benchmark failed; inspect %s before comparing.\n' "$run" >&2
+fi
+```
+
+### Verify CUDA computation and service stability
+
+Run this small CUDA Driver API test outside the telemetry windows, with Gemma
+still resident. It uses the running generation's driver library and the same
+GPU UUID. It uploads 256 signed integers, JITs and launches one block of PTX,
+synchronizes, reads the 1 KiB buffer back, and checks every result against the
+CPU. The context itself also uses VRAM. A timeout, CUDA error, or wrong result
+fails the check. The JIT cache is disabled for this test process only.
+
+```bash
+CUDA_VISIBLE_DEVICES="$gpu" CUDA_CACHE_DISABLE=1 timeout 30s "$python" - \
+  2>&1 <<'PY' | tee "$run/cuda-smoke.txt"
+import ctypes as c
+
+cuda = c.CDLL("/run/opengl-driver/lib/libcuda.so.1")
+ptr, uint, devptr = c.c_void_p, c.c_uint, c.c_uint64
+
+def call(name, types, *args):
+    fn = getattr(cuda, name)
+    fn.argtypes = types
+    fn.restype = c.c_int
+    status = fn(*args)
+    if status:
+        raise SystemExit(f"{name} failed: CUDA status {status}")
+
+ptx = b"""
+.version 6.0
+.target sm_52
+.address_size 64
+.visible .entry transform(.param .u64 buffer) {
+    .reg .u32 index, value;
+    .reg .u64 address, offset;
+    ld.param.u64 address, [buffer];
+    mov.u32 index, %tid.x;
+    mul.wide.u32 offset, index, 4;
+    add.u64 address, address, offset;
+    ld.global.u32 value, [address];
+    mul.lo.s32 value, value, 7;
+    sub.s32 value, value, 13;
+    st.global.u32 [address], value;
+    ret;
+}
+"""
+device, context, module, kernel = c.c_int(), ptr(), ptr(), ptr()
+buffer = devptr()
+values = list(range(-128, 128))
+data = (c.c_int32 * len(values))(*values)
+call("cuInit", [uint], 0)
+call("cuDeviceGet", [c.POINTER(c.c_int), c.c_int], c.byref(device), 0)
+call("cuDevicePrimaryCtxRetain", [c.POINTER(ptr), c.c_int], c.byref(context), device)
+call("cuCtxSetCurrent", [ptr], context)
+call("cuModuleLoadData", [c.POINTER(ptr), c.c_char_p], c.byref(module), ptx)
+call("cuModuleGetFunction", [c.POINTER(ptr), ptr, c.c_char_p],
+     c.byref(kernel), module, b"transform")
+call("cuMemAlloc_v2", [c.POINTER(devptr), c.c_size_t], c.byref(buffer), c.sizeof(data))
+call("cuMemcpyHtoD_v2", [devptr, ptr, c.c_size_t], buffer, data, c.sizeof(data))
+params = (ptr * 1)(c.addressof(buffer))
+call("cuLaunchKernel", [ptr, *([uint] * 7), ptr, ptr, ptr],
+     kernel, 1, 1, 1, len(values), 1, 1, 0, None, params, None)
+call("cuCtxSynchronize", [])
+call("cuMemcpyDtoH_v2", [ptr, devptr, c.c_size_t], data, buffer, c.sizeof(data))
+if list(data) != [7 * value - 13 for value in values]:
+    raise SystemExit("CUDA smoke FAIL: GPU/CPU result mismatch")
+call("cuMemFree_v2", [devptr], buffer)
+call("cuModuleUnload", [ptr], module)
+call("cuCtxSetCurrent", [ptr], None)
+call("cuDevicePrimaryCtxRelease_v2", [c.c_int], device)
+print("CUDA smoke PASS: 256/256 GPU results match CPU")
+PY
+```
+
+Collect the final state and focused logs even if a measurement failed. Hash
+the loaded GGUF after timing so the storage read does not perturb the benchmark.
+
+```bash
+api health > "$run/health-end.json"
+service_state > "$run/service-end.txt"
+systemctl --failed --no-pager > "$run/failed-units.txt"
+nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader,nounits \
+  > "$run/gpu-processes-end.csv"
+sudo journalctl -b --since "$since" --no-pager -u "$unit" -u bandit-chassis-fans.service \
+  -u nvidia-persistenced.service -u nixos-upgrade.service > "$run/services.log"
+sudo journalctl -k -b --since "$since" --no-pager --case-sensitive=no \
+  --grep='NVRM|Xid|nvidia|AER|fallen off|oom|out of memory|GPU reset' > "$run/kernel-gpu.log"
+invocation=$(sed -n 's/^InvocationID=//p' "$run/service-start.txt")
+sudo journalctl -b --no-pager "_SYSTEMD_INVOCATION_ID=$invocation" \
+  --case-sensitive=no --grep='offload|CUDA|model buffer|KV.*buffer' > "$run/offload.log"
+sudo sha256sum -- "$gguf" > "$run/model.sha256"
+diff -u "$run/service-start.txt" "$run/service-end.txt"
+```
+
+### Compare the two passes
+
+Set `before` and `after` to the printed result directories on Bandit:
+
+```bash
+diff -u "$before/identity.txt" "$after/identity.txt"
+diff -u "$before/model.sha256" "$after/model.sha256"
+cmp "$before/request.json" "$after/request.json"
+cmp "$before/measured-tokens.json" "$after/measured-tokens.json"
+diff -u "$before/measured-summary.txt" "$after/measured-summary.txt"
+```
+
+- Check both chat and CUDA results, all 12 measured samples, health, unchanged
+  service invocation/PID/restart count within each pass, and offload in the
+  server invocation's `offload.log`.
+  Check for new Xid, AER, reset, OOM, CUDA, or service errors. Investigate token
+  drift before treating the performance results as equivalent.
+- Compare median and range for prompt and decode ms and tokens/s, plus
+  loopback wall time; compute throughput change as
+  `100 × (after / before − 1)`. Compare the `llamacpp:prompt_tokens_total` and
+  `llamacpp:tokens_predicted_total` deltas: zero during idle; the load window
+  should account for `12 × prompt length` and `12 × 256`. Discard a pass with
+  competing work, an upgrade, a restart, or a cache hit.
+- Compare idle and load CSVs separately: median power (W), peak GPU
+  temperature (°C), peak used and minimum free VRAM (MiB), with GPU utilization
+  and P-state for context. Treat NVML `N/A` as unavailable. Compare idle and
+  immediate post-load `sensors` snapshots for temperatures, chassis fan RPM and
+  any exposed NVIDIA hwmon readings. Label the idle numbers as model-resident
+  and report ambient or cooling differences alongside the results.
 
 ## rclone mount cleanup
 
