@@ -18,6 +18,13 @@ let
   homeAssistantPlugin = pkgs.runCommand "homeassistant" { } ''
     cp -r ${officialPlugins}/homeassistant "$out"
   '';
+  mobilePushPlugin = pkgs.fetchFromGitHub {
+    name = "hermes-push";
+    owner = "goncharik";
+    repo = "hermes-mobile-push-plugin";
+    rev = "e85af1c7a2e9d8a5d7bfab9e60d57d1b6ef256d6";
+    hash = "sha256-1pc/sgNkEWqxtvFlgG0fgVuZirjSbD+c4yXpP8hfCiE=";
+  };
   hermesPackage = import ./package.nix {
     inherit inputs;
     inherit (pkgs.stdenv.hostPlatform) system;
@@ -197,6 +204,7 @@ in
       workingDirectory = "/var/lib/hermes/workspace";
       extraPlugins = [
         homeAssistantPlugin
+        mobilePushPlugin
         (pkgs.runCommand "team-plugin" { } ''
           cp -r ${./team-plugin} "$out"
         '')
@@ -237,6 +245,7 @@ in
         ];
         plugins.enabled = [
           "homeassistant"
+          "hermes-push"
           "silicon-valley-team"
         ];
         auxiliary = {
@@ -464,6 +473,8 @@ in
       ) config.virtualisation.oci-containers.containers
       // {
         hermes-agent = {
+          # The gateway Webapp loads the plugin's dashboard routes from the activation symlink.
+          restartTriggers = [ mobilePushPlugin ];
           environment = {
             DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/${toString hermesUid}/bus";
             HOME = "/var/lib/hermes";

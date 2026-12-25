@@ -125,6 +125,28 @@ the old generation: the old activation merges YAML and would otherwise retain
 the Webapp listener, which competes with the dashboard for port 9119. The
 Authentik client and redirect URI are the same in both generations.
 
+### Hermes Mobile push notifications
+
+The default Hermes profile enables
+[`hermes-push` 0.2.0](https://github.com/goncharik/hermes-mobile-push-plugin/tree/e85af1c7a2e9d8a5d7bfab9e60d57d1b6ef256d6).
+Activation links the pinned source as
+`/var/lib/hermes/.hermes/plugins/nix-managed-hermes-push`. This directory
+contains both the notification hooks and the dashboard manifest that mounts the
+device registration API. The sealed Hermes Python environment already includes
+FastAPI. Changing the source pin restarts `hermes-agent.service` on activation
+so the gateway Webapp loads the updated routes and hooks.
+
+After activation, connect Hermes Mobile to `https://hermes.basn.se`, sign in
+through the Webapp's Authentik-backed native OAuth flow, and allow iOS
+notifications. The app registers through the authenticated
+`POST /api/plugins/hermes-push/register` route on that host. To verify delivery,
+start a turn that requests a manual approval and put the app in the background
+before the approval prompt arrives. Device tokens and cached delivery
+capabilities are stored in `/var/lib/hermes/.hermes/hermes-push/tokens.json`.
+The publisher's push gateway receives the device token, delivery capability,
+and generic notification details including the session ID. Push requests do
+not include chat content.
+
 ## What runs here
 
 - `hermes-agent` runs the gateway and serves the [Webapp](#gateway-webapp) with
