@@ -242,6 +242,10 @@
         enable = true;
       };
     };
+    gpu-screen-recorder = {
+      enable = true;
+      ui.enable = true;
+    };
     gamemode = {
       enable = true;
       settings = {
