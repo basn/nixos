@@ -83,6 +83,47 @@ the PostgreSQL, Garage, and Dragonfly image pins were unchanged.
   PostgreSQL 17 cluster and the `users` and `downloader_jobs` tables in the two
   databases. It does not initialize fresh storage or create a missing database.
 
+### 2026-12-22–26 Bandit incident — leftover rollout pins
+
+The four rollout drop-ins removed on December 21 did not cover
+`podman-typetype-postgres.service` or `typetype-postgres-init.service`. On the
+next activation, systemd skipped both units because their remaining
+`80-typetype-rollout-generation.conf` drop-ins used `ExecCondition=` to require
+generation 95. Garage, its initializer, and Dragonfly still had generation pins
+even though they were running; active units can still be skipped on a later
+start.
+
+On December 26, all five drop-ins were backed up, and only the generation 95
+`ExecCondition=` directives were removed. Each retained
+`ConditionPathExists=!/etc/typetype-rollout/hold`, and the Garage readiness
+override was preserved. All seven containers came up, and the PostgreSQL
+initializer verified both schemas. On recheck, all five loopback version
+endpoints returned HTTP 200 and reported 1.24.1. The Services relay was restored,
+and unauthenticated public HTTPS returned an Authentik HTTP 302 redirect.
+Three stale Podman DNS answers for `typetype-server` still delayed some requests.
+Authenticated playback and downloads were not tested.
+
+After each rollout, check the effective `DropInPaths` and `ExecCondition`
+properties for all TypeType units, including the initializers, network, and
+storage units:
+
+```sh
+systemctl show -p Id -p DropInPaths -p ExecCondition \
+  podman-typetype.service podman-typetype-server.service \
+  podman-typetype-token.service podman-typetype-downloader.service \
+  podman-typetype-postgres.service podman-typetype-garage.service \
+  podman-typetype-dragonfly.service typetype-postgres-init.service \
+  typetype-garage-init.service typetype-network.service typetype-storage.service
+```
+
+Inspect the referenced files, including any under `/etc/systemd/system.control/`.
+Back up each affected file and remove only the confirmed obsolete rollout
+directives. Keep drop-ins that also contain hold, mount, storage, or readiness
+guards, and preserve those directives; the
+[older Garage readiness override](#garage-readiness-on-bandit) has its own
+retirement criteria. After any cleanup, reload systemd and repeat the effective
+property check before completing rollout verification.
+
 ## Future upgrades and rollback
 
 1. Recheck Bandit's upgrade units before publishing to `main` and coordinate
@@ -105,6 +146,7 @@ the PostgreSQL, Garage, and Dragonfly image pins were unchanged.
    [PostgreSQL maintenance guidance](#postgresql-1712-maintenance) when changing
    the database image.
 4. Activate the approved Bandit generation while ingress is still quiesced.
+   [Check effective rollout drop-ins and conditions](#2026-12-2226-bandit-incident--leftover-rollout-pins).
    Verify all seven units, `sudo -n podman exec typetype-server /ko-app/typetype-server health`,
    readiness of both databases and Garage, and all five loopback version
    endpoints (`/api/version` and `/api/version/{web,server,token,downloader}`).
