@@ -17,6 +17,14 @@ receive permissions for incoming backups.
 Service definitions are in `services/`; hardware settings are in
 `hardware-configuration.nix`.
 
+## Nix build parallelism
+
+Nix defaults to two concurrent local build jobs (`max-jobs = 2`) and advertises
+eight cores to each build (`cores = 8`). Builds can use that hint to limit
+their own parallelism and reduce contention on the VM. The Nix daemon retains
+its `2800%` CPU quota and `22G`/`26G` memory thresholds. The fleet build/cache
+workflow inherits the host's Nix build settings.
+
 ## Migrating from GRUB to systemd-boot
 
 This applies to `nixos-sov`, not `nixos-sov2`. systemd-boot uses `/boot` and the

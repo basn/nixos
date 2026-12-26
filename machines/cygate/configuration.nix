@@ -108,8 +108,9 @@
     ];
   };
   nix.settings = {
-    max-jobs = 8;
-    cores = 28;
+    max-jobs = 2;
+    # Each build gets this parallelism hint; concurrent builds share the VM.
+    cores = 8;
   };
   systemd.services.nix-daemon.serviceConfig = {
     CPUQuota = "2800%";

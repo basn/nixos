@@ -58,8 +58,7 @@ jobs:
               --no-eval-cache \
               --no-link \
               --no-write-lock-file \
-              --print-out-paths \
-              --max-jobs 8
+              --print-out-paths
           )"
           matrix="$(< "$matrix_path")"
           if [ -z "$matrix" ]; then
@@ -327,8 +326,7 @@ jobs:
               --no-eval-cache \
               --no-link \
               --no-write-lock-file \
-              --print-out-paths \
-              --max-jobs 8
+              --print-out-paths
           )"
           if [ -z "$output" ]; then
             echo '::error::Nix did not return a system output path' >&2

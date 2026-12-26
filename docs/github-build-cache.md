@@ -46,10 +46,11 @@ not build ISO images or dedicated test outputs; even the conditional
    the fleet without building hosts, provided comparison succeeds and no host
    derivation changes; the full-fleet fallback still applies otherwise.
 6. The runner builds each selected machine's
-   `config.system.build.toplevel` one host at a time, with up to eight concurrent
-   Nix build jobs. Outputs already in the Nix store or Attic cache avoid
-   rebuilding as usual. The runner's Nix daemon still defaults each job to 28
-   cores; concurrent jobs share its `2800%` CPU quota and existing memory limits.
+   `config.system.build.toplevel` one host at a time. The workflow inherits
+   [the runner host's Nix settings](../machines/cygate/README.md#nix-build-parallelism):
+   two concurrent local jobs and an eight-core hint per build. Concurrent jobs
+   share the daemon's `2800%` CPU quota and memory limits. Outputs already in
+   the Nix store or Attic cache avoid rebuilding as usual.
 7. After each successful build, `attic push nixos <output>` uploads the full
    output closure to `https://attic.basn.se/`. Attic's normal closure upload
    behavior skips paths already present in the cache.
