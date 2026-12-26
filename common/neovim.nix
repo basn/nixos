@@ -58,6 +58,7 @@
               enable = true;
               format.type = [ "rumdl" ];
               lsp.enable = true;
+              lsp.servers = [ "markdown-oxide" ];
               treesitter.enable = config.programs.nvf.settings.vim.languages.enableTreesitter;
             };
             python = {
