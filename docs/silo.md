@@ -53,17 +53,18 @@ establish a future activation time.
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3801 Linux/amd64 child manifest**
-  `sha256:af2978433ef361e9fdc3d794d37934938bb9bae6d7851b6e612d29b61bccf313`.
-  The registry `build-3801` index digest is
-  `sha256:bbcc373da4116237820ea2296ff602dbd237c89c181210859e9dd057858d0ee1`.
+  **build-3880 Linux/amd64 child manifest**
+  `sha256:a7e86757bf748761d6c48708ea6e4df704b16442026be9ccc342af8e77f9862e`.
+  On 2026-12-26 UTC, `build-3880` was the highest numbered registry tag
+  and `latest` pointed to the same index:
+  `sha256:13b2a65ceaa554ca9ec01e172353b3dc66e48de14b1835b76c43ee3a8cd913b2`.
   The index, child manifest, and image configuration were verified by SHA-256.
   The configuration digest is
-  `sha256:6b037e1fe454e2dd716a711a1e2e4f08eae2455b399e612c14757bfd6cfcc445`;
-  it reports `linux/amd64`, `build-3801`, and revision
-  [`8d254e5bca4ea0e11d852de6b25b97c8f240c0f2`](https://github.com/Silo-Server/silo-server/tree/8d254e5bca4ea0e11d852de6b25b97c8f240c0f2).
-  The matching upstream [CI and Docker image workflow](https://github.com/Silo-Server/silo-server/actions/runs/51513913245)
-  passed, including publication.
+  `sha256:b4495fa343bcfd1713825ad58b575e410274a5127b78ed77a3ab5646a665d0d3`;
+  it reports `linux/amd64`, `build-3880`, and revision
+  [`fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3`](https://github.com/Silo-Server/silo-server/tree/fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3).
+  The matching upstream [CI and Docker image workflow](https://github.com/Silo-Server/silo-server/actions/runs/51902565648)
+  passed; its publish job completed at 05:30 UTC.
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
   `transcode → /tmp/silo-transcode`, and
@@ -119,7 +120,7 @@ establish a future activation time.
   QSV playback session before release.
 - Compatibility listeners, LAN discovery, node database access and signup are
   configured off. No UDP, DB, Redis, separate worker or compatibility port is
-  published. The pinned release defaults **Direct connections** off and has
+  published. The pinned release defaults **Direct connections** on and has
   no environment setting to lock it off; verify it is off in Settings and
   leave it off (also after restores). Do not enable port mapping or direct
   endpoint advertisements. The image's optional `NET_ADMIN` is not granted.
@@ -205,8 +206,8 @@ The Linux/amd64 binary matches the SHA-256 in the
 and the upstream checksums file. The plugin manifest changes only the
 version; Silo verifies the signature bundle at installation.
 The deployment file sets `callback: stable`. At the pinned server revision,
-[provisioning applies that callback mode](https://github.com/Silo-Server/silo-server/blob/7d4858285c2a2e7a7fdf510d3201240238d8c25c/internal/plugins/provision_binding.go),
-and [the upstream callback test](https://github.com/Silo-Server/silo-server/blob/7d4858285c2a2e7a7fdf510d3201240238d8c25c/internal/apiv2/oauth_handshakes_test.go)
+[provisioning applies that callback mode](https://github.com/Silo-Server/silo-server/blob/fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3/internal/plugins/provision_binding.go),
+and [the upstream callback test](https://github.com/Silo-Server/silo-server/blob/fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3/internal/apiv2/oauth_handshakes_test.go)
 confirms the fixed v2 path. Do not register a wildcard, the installation-ID
 callback, a loopback callback, or a mobile URI. Silo redeems the code as the
 confidential client; verify native/browser flows before relying on them.
@@ -218,7 +219,28 @@ offline refresh tokens. On offboarding, also revoke/disable the Silo account
 and its sessions rather than assuming Authentik group removal revokes
 already-issued Silo tokens.
 
-## Upgrading from build-3631 to build-3801
+## Upgrading from build-3801 to build-3880
+
+The [source comparison](https://github.com/Silo-Server/silo-server/compare/8d254e5bca4ea0e11d852de6b25b97c8f240c0f2...fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3)
+adds 50 startup PostgreSQL migrations, mostly for Live TV (off by default),
+plus download tracking and other changes. Allow extra time for the startup
+backup and migrations, including indexes. The omnibus image retains
+PostgreSQL 18 at `/config/postgres/data`, bundled Redis and FFmpeg
+`8.1.3-silo8`, and updates Intel QSV runtime discovery. The removal of legacy
+`silo.yaml` import does not affect Bandit's `SILO_CONFIG_FILE` plugin
+provisioning or stable OIDC callback. The readiness routes are unchanged.
+
+Before any push that could reach Bandit's auto-upgrade, verify recoverable
+PostgreSQL and `/config` backups and the separately stored master key. The
+automatic [before-upgrade backup](https://github.com/Silo-Server/silo-server/blob/fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3/docs/architecture/backups.md#before-upgrades)
+is database-only when it runs. Keep the pre-upgrade recovery point for
+rollback: build-3801 cannot read the new version-10 selective restore sets,
+and must not be pointed at the migrated database. Use the
+[maintenance hold](#public-enrollment-and-maintenance-hold) and
+[private verification procedure](#private-verification-release-and-recovery)
+to check readiness, OIDC, playback and Intel QSV before reopening ingress.
+
+## Earlier upgrade from build-3631 to build-3801
 
 The [source comparison](https://github.com/Silo-Server/silo-server/compare/97820b4471e049c2bc377cdf0ad35bb55488a65e...8d254e5bca4ea0e11d852de6b25b97c8f240c0f2)
 adds 17 PostgreSQL SQL migrations, including backfills, playback control and
