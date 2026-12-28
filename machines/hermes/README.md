@@ -129,12 +129,17 @@ Authentik client and redirect URI are the same in both generations.
 
 The default Hermes profile enables
 [`hermes-push` 0.2.0](https://github.com/goncharik/hermes-mobile-push-plugin/tree/e85af1c7a2e9d8a5d7bfab9e60d57d1b6ef256d6).
-Activation links the pinned source as
+Automatic pushes are limited to approval requests and clarification prompts.
+Completed and failed turns do not send automatic pushes. The app's **Send test
+notification** action still sends its sample notification, and device
+registration is unchanged.
+
+Activation links the patched pinned source as
 `/var/lib/hermes/.hermes/plugins/nix-managed-hermes-push`. This directory
 contains both the notification hooks and the dashboard manifest that mounts the
 device registration API. The sealed Hermes Python environment already includes
-FastAPI. Changing the source pin restarts `hermes-agent.service` on activation
-so the gateway Webapp loads the updated routes and hooks.
+FastAPI. Changing the source pin or local patch restarts `hermes-agent.service`
+on activation so the gateway Webapp loads the updated routes and hooks.
 
 After activation, connect Hermes Mobile to `https://hermes.basn.se`, sign in
 through the Webapp's Authentik-backed native OAuth flow, and allow iOS

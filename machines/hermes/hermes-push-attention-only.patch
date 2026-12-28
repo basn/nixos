@@ -1,0 +1,19 @@
+diff --git a/__init__.py b/__init__.py
+--- a/__init__.py
++++ b/__init__.py
+@@ -76,6 +76,7 @@
+ from .sender import GatewaySender
+ from .store import TokenStore
+ from .triggers import (
++    TYPE_APPROVAL,
+     TYPE_CLARIFY,
+     TYPE_COMPLETE,
+     TriggerDispatcher,
+@@ -282,3 +283,7 @@ def _pipeline(payload: Dict[str, str]) -> None:
++    # Only automatic pushes pass through here; the manual test uses the sender directly.
++    if payload_type not in (TYPE_APPROVAL, TYPE_CLARIFY):
++        return
++
+     try:
+         decision = _policy.decide(payload)
+     except Exception as exc:  # pragma: no cover — policy must never break a turn

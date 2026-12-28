@@ -18,12 +18,17 @@ let
   homeAssistantPlugin = pkgs.runCommand "homeassistant" { } ''
     cp -r ${officialPlugins}/homeassistant "$out"
   '';
-  mobilePushPlugin = pkgs.fetchFromGitHub {
+  mobilePushPlugin = pkgs.applyPatches {
     name = "hermes-push";
-    owner = "goncharik";
-    repo = "hermes-mobile-push-plugin";
-    rev = "e85af1c7a2e9d8a5d7bfab9e60d57d1b6ef256d6";
-    hash = "sha256-1pc/sgNkEWqxtvFlgG0fgVuZirjSbD+c4yXpP8hfCiE=";
+    src = pkgs.fetchFromGitHub {
+      name = "hermes-push";
+      owner = "goncharik";
+      repo = "hermes-mobile-push-plugin";
+      rev = "e85af1c7a2e9d8a5d7bfab9e60d57d1b6ef256d6";
+      hash = "sha256-1pc/sgNkEWqxtvFlgG0fgVuZirjSbD+c4yXpP8hfCiE=";
+    };
+    # Remove once the pinned plugin supports configuring automatic push types.
+    patches = [ ./hermes-push-attention-only.patch ];
   };
   hermesPackage = import ./package.nix {
     inherit inputs;
