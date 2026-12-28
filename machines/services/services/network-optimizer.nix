@@ -12,7 +12,7 @@
     backend = "podman";
     containers = {
       networkoptimizer = {
-        image = "ghcr.io/ozark-connect/network-optimizer:2.12.8@sha256:12181aeb9621bc80ab9e398eb627687691883379abbda910157dc1f3420901f0";
+        image = "ghcr.io/ozark-connect/network-optimizer:2.12.11@sha256:9d81fa110c7409113ebc81b848bf70c2f3d924119e7509121f753989e35a6ef8";
         autoStart = true;
         extraOptions = [ "--network=host" ];
         environment = {
@@ -31,7 +31,7 @@
       };
 
       speedtest = {
-        image = "ghcr.io/ozark-connect/speedtest:2.12.8@sha256:12884766155d02a223074a20298e8b90b563863d57b6c37978d711e60171176d";
+        image = "ghcr.io/ozark-connect/speedtest:2.12.11@sha256:770a85edea822aaaf46339e8c79e2ddb58dc47b90c3cc102d1cdf62e5f41d16a";
         autoStart = true;
         ports = [ "127.0.0.1:3005:3000" ];
         environment = {

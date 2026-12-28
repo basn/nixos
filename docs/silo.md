@@ -53,18 +53,17 @@ establish a future activation time.
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3880 Linux/amd64 child manifest**
-  `sha256:a7e86757bf748761d6c48708ea6e4df704b16442026be9ccc342af8e77f9862e`.
-  On 2026-12-26 UTC, `build-3880` was the highest numbered registry tag
-  and `latest` pointed to the same index:
-  `sha256:13b2a65ceaa554ca9ec01e172353b3dc66e48de14b1835b76c43ee3a8cd913b2`.
+  **build-3948 Linux/amd64 child manifest**
+  `sha256:7d764e0cfd58f7541495949ff4da070719f81f780274b0fc17095c6a5cfb6e40`.
+  The `build-3948` registry tag points to index
+  `sha256:02ca0dd7563686c459aff7d48ae3fd44a353cc4217781d0a3e75dbc058799fcd`.
   The index, child manifest, and image configuration were verified by SHA-256.
   The configuration digest is
-  `sha256:b4495fa343bcfd1713825ad58b575e410274a5127b78ed77a3ab5646a665d0d3`;
-  it reports `linux/amd64`, `build-3880`, and revision
-  [`fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3`](https://github.com/Silo-Server/silo-server/tree/fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3).
-  The matching upstream [CI and Docker image workflow](https://github.com/Silo-Server/silo-server/actions/runs/51902565648)
-  passed; its publish job completed at 05:30 UTC.
+  `sha256:a60e6d3c303b4a7cbddb0afaff6afc8db137e4306427569da394bc21af51fac4`;
+  it reports `linux/amd64`, `build-3948`, and revision
+  [`3d87145415c1829d2ec5f761f5305a36c74d3898`](https://github.com/Silo-Server/silo-server/tree/3d87145415c1829d2ec5f761f5305a36c74d3898).
+  The matching upstream [CI and Docker image workflow](https://github.com/Silo-Server/silo-server/actions/runs/52226850293)
+  passed.
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
   `transcode → /tmp/silo-transcode`, and

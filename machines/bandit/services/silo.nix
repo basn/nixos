@@ -23,8 +23,8 @@ let
   containerRender = "/dev/dri/renderD128";
   mediaUid = toString config.users.users.plex.uid;
   mediaGid = toString config.users.groups.plex.gid;
-  # Official build-3880, linux/amd64; upstream revision fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3.
-  image = "ghcr.io/silo-server/silo-server@sha256:a7e86757bf748761d6c48708ea6e4df704b16442026be9ccc342af8e77f9862e";
+  # Official build-3948, linux/amd64; upstream revision 3d87145415c1829d2ec5f761f5305a36c74d3898.
+  image = "ghcr.io/silo-server/silo-server@sha256:7d764e0cfd58f7541495949ff4da070719f81f780274b0fc17095c6a5cfb6e40";
   masterKey = config.sops.secrets.silo-master-key.path;
   oidcSecret = config.sops.secrets.silo-oidc-client-secret.path;
   publicReady = "/run/silo/public-ready";
