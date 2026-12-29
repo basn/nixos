@@ -29,6 +29,22 @@ Neovim's OneDarkPro `onedark_dark` colors with a true-black background.
 For interactive flake updates, see
 [using your GitHub CLI login in Fish](../../docs/desktop-flake-updates.md).
 
+## Local MCP servers
+
+The Home Assistant and NixOS MCP executables are part of battlestation's
+system closure, so the host build and cache include them. Hjem generates
+battlestation's OpenCode config from the shared JSON with direct executable
+paths for these two servers. This avoids launching `nix run` when OpenCode
+connects. The NixOS MCP uses the same locked upstream `mcp-nixos` input as Hermes.
+The host package for `ha-mcp` 9.1.0 patches its unit-test proxy so pytest 9.2
+can restore forwarded attributes during teardown. The package's existing test
+selection stays in effect.
+
+Home Assistant still gets `HOMEASSISTANT_URL` and `HOMEASSISTANT_TOKEN` from the
+existing SOPS environment. Use `oc --standalone` if the shared OpenCode server
+was started without it. After activation, `/mcps` shows each server's connection
+status.
+
 ## Hermes client
 
 `oc` exports the mode-0400 SOPS `opencode-mcp-env` file, now including

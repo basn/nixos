@@ -1,5 +1,34 @@
-{ config, pkgs, ... }:
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  # Match Hermes's upstream pin until nixpkgs has a compatible FastMCP/MCP stack.
+  # https://github.com/NixOS/nixpkgs/pull/563493
+  mcpNixos = inputs.mcp-nixos.packages.${pkgs.stdenv.hostPlatform.system}.default;
+
+  # pytest 9.2 treats the test proxy's empty __dict__ as the source of the
+  # original binding and tries to delete the forwarded attribute on teardown.
+  # Remove once the pinned ha-mcp test proxy works with the pinned pytest.
+  haMcp = pkgs.ha-mcp.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace tests/src/unit/_component_ws_api.py \
+        --replace-fail 'class _CommandSurface:' $'class _CommandSurface:\n    __slots__ = ()\n'
+    '';
+  });
+
+  opencodeConfig =
+    lib.recursiveUpdate (builtins.fromJSON (builtins.readFile ../../hjem/configs/opencode.json))
+      {
+        mcp = {
+          homeassistant.command = [ "${haMcp}/bin/ha-mcp" ];
+          nixos.command = [ "${mcpNixos}/bin/mcp-nixos" ];
+        };
+      };
+
   opencodeSkillNew = pkgs.writeShellScriptBin "opencode-skill-new" ''
         set -eu
         if [ "$#" -ne 1 ]; then
@@ -70,11 +99,17 @@ in
     "d /home/basn/.config/opencode/skills 0755 basn users - -"
   ];
 
+  hjem.users.basn.files.".config/opencode/opencode.json".source =
+    (pkgs.formats.json { }).generate "battlestation-opencode.json"
+      opencodeConfig;
+
   environment.systemPackages = with pkgs; [
     pkgs.opencode
     nixd
     opencodeSkillNew
     opencodeWithMcpEnv
+    haMcp
+    mcpNixos
   ];
 
   environment.shellAliases = {

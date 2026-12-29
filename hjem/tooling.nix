@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 {
   hjem.users.basn.files = {
     ".config/fish/conf.d/codex-nix.fish".source = pkgs.writeText "codex-nix.fish" ''
@@ -12,7 +12,7 @@
           command ${pkgs.bash}/bin/bash -p ${./scripts/nix-flake-update.sh} $argv
       end
     '';
-    ".config/opencode/opencode.json".source = ./configs/opencode.json;
+    ".config/opencode/opencode.json".source = lib.mkDefault ./configs/opencode.json;
     ".config/opencode/cli.json".source = ./configs/opencode-cli.json;
     ".config/opencode/themes/onedark-dark.json".source = ./configs/opencode-onedark-dark.json;
     ".config/opencode/unifi-controller.pem".source = ./certs/unifi-controller.pem;

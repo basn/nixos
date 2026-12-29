@@ -65,9 +65,11 @@ Activation replaces existing files (`clobberFiles = true`), including laptop's
 CLI preferences. Change preferences in the repository: the store-backed file
 may prevent persistent UI setting changes, or activation may replace them.
 
-The Home Assistant and NixOS MCP launchers use the locked
-`nixpkgs-unstable-small` input from the checkout at `/home/basn/nixos`, regardless
-of OpenCode's working directory; keep that checkout available at this path.
+Battlestation provisions the
+[Home Assistant and NixOS MCPs](machines/battlestation/README.md#local-mcp-servers)
+in its system closure. Laptop keeps the shared launchers, which use the locked
+`nixpkgs-unstable-small` input from the checkout at `/home/basn/nixos`. UniFi and
+draw.io also use that checkout path for their Node.js environment on both hosts.
 
 ## Flake Outputs
 
