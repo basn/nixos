@@ -36,7 +36,9 @@ not build ISO images or dedicated test outputs; even the conditional
    failure fails validation. A missing or inaccessible baseline, a baseline
    evaluation failure, or a newly added host that cannot be evaluated at the
    baseline produces a visible warning and safely falls back to the full
-   current-host matrix. Manual dispatch also selects the full fleet.
+   current-host matrix. A confirmed terminal GitHub throttle during baseline
+   evaluation fails selection instead of expanding to the full fleet. Manual
+   dispatch selects the full fleet.
 5. The global `nix flake check --no-build` runs for manual and safety-fallback
    full-fleet runs. An ordinary successful selective comparison does not run
    that global check, so it does not validate other flake outputs, including
@@ -69,6 +71,29 @@ The workflow requires two GitHub Actions secrets:
 
 - `NIX_GITHUB_TOKEN` for authenticated flake input access.
 - `ATTIC_TOKEN` with pull/push access to the `nixos` cache.
+
+Validation and each matrix job first verify that the effective `github.com`
+entry from `nix config show access-tokens` matches `NIX_GITHUB_TOKEN`. They
+then send the same authorization header as the Nix GitHub fetcher to GitHub
+REST `/rate_limit` and require a successful response with authenticated quota
+remaining. The probe uses the runner's existing Bash and curl before the
+workflow needs locked jq or Attic. It logs HTTP status, quota, reset and
+retry timing; it never logs credentials or response bodies.
+
+The REST probe makes up to three attempts for confirmed throttling, allowing
+up to 120 seconds of total sleep. It honors `Retry-After` and primary quota
+reset time and fails immediately if the required wait exceeds the remaining
+budget. A rejected token, an unrelated HTTP error, or a connection failure
+fails the probe without a retry.
+
+Nix retries individual transfers, with at most three attempts and a longer
+base backoff for HTTP 429/503. The workflow uses the delay Nix reports for
+GitHub rate limits (including its handling of `Retry-After`) and aborts the
+command if the cumulative delay would exceed 120 seconds. Terminal GitHub
+rate limits are reported without raw response bodies. The workflow never
+retries an entire Nix build.
+
+Offline checks: `python3 -B tests/build-cache-workflow.py`.
 
 Attic credentials are written under a run- and host-specific directory in
 `RUNNER_TEMP` and deleted by an always-run cleanup step. Secret values must

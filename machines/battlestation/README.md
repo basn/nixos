@@ -26,6 +26,9 @@ The shared `hjem/configs/opencode-onedark-dark.json` installs
 `~/.config/opencode/themes/onedark-dark.json`, selected in dark mode and matching
 Neovim's OneDarkPro `onedark_dark` colors with a true-black background.
 
+For interactive flake updates, see
+[using your GitHub CLI login in Fish](../../docs/desktop-flake-updates.md).
+
 ## Hermes client
 
 `oc` exports the mode-0400 SOPS `opencode-mcp-env` file, now including

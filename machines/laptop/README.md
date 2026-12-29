@@ -8,6 +8,9 @@ Plasma at login. It uses NetworkManager with Wi-Fi
 power saving, PipeWire audio, Intel microcode, ZFS, and the shared `hjem/`
 desktop environment.
 
+For interactive flake updates, see
+[using your GitHub CLI login in Fish](../../docs/desktop-flake-updates.md).
+
 ## Configured services
 
 - Umbriel and Noctalia, with the shared `hjem/` user environment, workspace
