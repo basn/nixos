@@ -129,7 +129,12 @@ class TeamTests(unittest.TestCase):
             routes, error = resolve_task_routes([{"teammate": "monica"}], self.config, self.parent())
         self.assertIsNone(error)
         self.assertIsNone(routes[0].error)
-        resolve.assert_called_once_with(requested="openai-codex", target_model="gpt-6.2-sol")
+        resolve.assert_called_once_with(
+            requested="openai-codex",
+            target_model="gpt-6.2-sol",
+            explicit_base_url=None,
+            explicit_api_key=None,
+        )
         self.assertEqual(routes[0].creds["model"], "gpt-6.2-sol")
         self.assertEqual(routes[0].creds["provider"], "openai-codex")
         self.assertEqual(routes[0].label, "Monica")

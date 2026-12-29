@@ -1,6 +1,5 @@
 {
   pkgs,
-  inputs,
   unstablePkgs,
   ...
 }:
@@ -28,10 +27,6 @@
           orca-slicer
           virt-manager
           libvirt
-          (import ../machines/hermes/package.nix {
-            inherit inputs;
-            inherit (pkgs.stdenv.hostPlatform) system;
-          }).hermesDesktop
         ];
         clobberFiles = true;
       };

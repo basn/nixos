@@ -50,8 +50,8 @@ base.override {
   inherit pmPackages;
   extraDependencyGroups = [ "firecrawl" ];
   extraPythonPackages = [ localFixes ];
-  # The upstream Nix package defaults to 0.0.0. Stamp the stable ancestor
-  # v1.0.8 and the verified distance to the locked canary (722ffa4b).
-  version = "1.0.8";
-  distance = 965;
+  # Upstream defaults to 0.0.0. Stamp the stable release and commit count
+  # from v1.1.2 to the locked Hermes revision; recheck on input updates.
+  version = "1.1.2";
+  distance = 3055;
 }

@@ -194,67 +194,75 @@ not include chat content.
   the entire patch and its two `terminal_backends` module redirects once both
   the final-read and PID fixes are covered upstream.
 
-[`package.nix`](package.nix) builds the service and desktop agent with the
-same fixes and includes Firecrawl. The package installs the three patched
-modules as a local extra in the sealed uv2nix environment; the upstream
-launchers reset `PYTHONPATH`. All other modules and their path-relative
-resources stay in the upstream environment. The pinned package builds the
+[`package.nix`](package.nix) builds the patched agent for the Hermes VM's
+gateway and CLI, including Firecrawl. The default and `desktop` profiles share
+this package. Laptop and battlestation connect through the [remote OpenCode
+API](#opencode-api); their Hjem package list does not install Hermes Desktop.
+The VM package installs the three patched modules as a local extra in the
+sealed uv2nix environment; the upstream launchers reset `PYTHONPATH`.
+All other modules and their path-relative resources stay in the upstream
+environment. The pinned package builds the
 Webapp renderer from its locked frontend dependencies and the `hermes`
 launcher sets `HERMES_WEBAPP_DIST` to the installed `share/hermes-agent/webapp_dist`.
 The gateway serves these read-only assets directly from the package.
 
 ### Local patch validation
 
-The locked canary is `f203d997078cea9925df50720d12ba106e432dd1`. The upstream
-Nix package still defaults to `0.0.0`. `package.nix` retains the `v1.0.8`
-version and distance of 965 from the previous pin (`722ffa4b`); the version
-and distance for the current pin have not been verified. Recheck both on
-each named-input update and remove the overrides when upstream supplies
-correct release and canary metadata.
+Use `nodes.hermes-agent.locked.rev` in [`flake.lock`](../../flake.lock) to
+identify the source revision. [`package.nix`](package.nix) stamps the stable
+release and the number of commits since that tag, following upstream's
+`scripts/releases/distance.py`. Recheck both on named-input updates and remove
+the overrides when the upstream Nix package supplies correct release and
+canary metadata.
 
-The shared package temporarily limits Hermes's patchelf backport to
-0.19.0–0.19.2. The locked canary still applies the backport unconditionally.
-The followed `nixpkgs-unstable` still supplies 0.15.2, on which the unguarded
-backport fails ([issue #154275](https://github.com/NousResearch/hermes-agent/issues/154275)).
+The VM package temporarily limits Hermes's patchelf backport to 0.19.0–0.19.2.
+The locked `nixpkgs-unstable` now supplies patchelf 0.19.3, which already
+contains the fix, while Hermes still applies the backport unconditionally.
 Remove the local runtime-tool override once the pinned source contains the guard
 from [PR #152542](https://github.com/NousResearch/hermes-agent/pull/152542) or an
-equivalent upstream fix, and the package and all three host builds below pass.
+equivalent upstream fix, and the package and Hermes host build below pass.
 
 In a disposable checkout of the locked Hermes source, apply
-`homeassistant-plugin-presence.patch` and `final-output-drain.patch` with
-ordinary `git apply`.
-The final-output regression fixture uses
-a local child process gated to finish after the first log snapshot and real
-completion publication. It covers exit codes 0, 17 and 75; missing, unreadable,
-short and malformed snapshots; empty and truncated logs; split, incomplete and
-invalid UTF-8; output limits; and concurrent kills. Persistence is isolated and
-no external notification backend is used. The sibling PTY surrogateescape test
+`homeassistant-plugin-presence.patch` followed by `final-output-drain.patch`,
+matching `package.nix`. Use GNU `patch --batch --forward --verbose --fuzz=0 -p1`
+and require that every hunk applies without an offset.
+The final-output regression fixture gates a local child process to finish
+after the first log snapshot and exercises real completion publication.
+It covers exit codes 0, 17 and 75; missing, unreadable,
+short and malformed snapshots; empty and truncated logs (including discarded
+output from before truncation); split, incomplete and invalid UTF-8; output
+limits; and concurrent kills. Persistence is isolated and the fixture uses no
+external notification backend. The sibling PTY surrogateescape test
 uses its running test interpreter explicitly because the login shell may replace
 the hermetic test PATH and make a bare `python3` unavailable.
 
-With Hermes test dependencies installed, run:
+With Hermes test dependencies already installed, point `HERMES_PYTHON` at
+that interpreter to run the suite without provisioning a test environment:
 
 ```sh
-scripts/run_tests.sh \
+HERMES_PYTHON=/path/to/test-env/bin/python bash scripts/run_tests.sh \
   tests/tools/test_process_registry*.py \
   tests/terminal_backends/test_process_registry*.py \
   tests/tools/test_notify_on_complete.py \
   tests/hermes_cli/test_left_core_migration.py
 ```
 
-Validate the actual Nix package and affected host separately (from this NixOS
-repository, with Nix available):
+Validate the actual Nix package and Hermes host through
+[GitHub Actions](../../docs/github-build-cache.md) by default. From this NixOS
+repository, run the formatting check locally; run the build commands only with
+explicit local-build permission:
 
 ```sh
 nixfmt --check machines/hermes/configuration.nix machines/hermes/package.nix machines/hermes/desktop-profile.nix hjem/default.nix
 nix build .#nixosConfigurations.hermes.config.services.hermes-agent.package --no-link --no-update-lock-file
 nix build .#nixosConfigurations.hermes.config.system.build.toplevel --no-link --no-update-lock-file
-nix build .#nixosConfigurations.laptop.config.system.build.toplevel --no-link --no-update-lock-file
-nix build .#nixosConfigurations.battlestation.config.system.build.toplevel --no-link --no-update-lock-file
 ```
 
 A source-level test or local recreation of the Python overlay is not a Nix
 build, host activation, or proof that the running service loaded this patch.
+For changes to the shared Hjem package list, validate the laptop and
+battlestation system closures separately. The remote OpenCode declaration has
+an offline check: `python3 -B tests/opencode-models.py`.
 
 ## Firecrawl image snapshot
 

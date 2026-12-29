@@ -1,18 +1,18 @@
 diff --git a/terminal_backends/process_registry.py b/terminal_backends/process_registry.py
-index cc68d26..6587f54 100644
+index 007586c..64b63d2 100644
 --- a/terminal_backends/process_registry.py
 +++ b/terminal_backends/process_registry.py
-@@ -42,7 +42,8 @@ from terminal_backends.process_registry_termination import ProcessTerminationMixin
- from terminal_backends.process_registry_results import (
-     completion_handoff, continued_result, load_completed_results, output_tail, save_completed_result)
+@@ -44,7 +44,8 @@ from terminal_backends.process_registry_results import (
+     COMPLETION_OUTPUT_CHARS, _completion_output, completion_handoff, continued_result, load_completed_results, output_tail, raw_output_tail,
+     save_completed_result, secret_hider)
  from terminal_backends.process_registry_env_log import (
 -    fallback_exit_code, log_delta_command, parse_log_delta_reply, unreachable_tick)
 +    fallback_exit_code, final_log_snapshot_command, log_delta_command, parse_final_log_snapshot,
 +    parse_log_delta_reply, unreachable_tick)
  from terminal_backends.process_registry_wsl import _is_wsl_launcher_command
  from terminal_backends.process_registry_wait import ProcessLingerMixin, max_wait_timeout
- from tools.process_registry_stdin import send_pty_eof, write_pty
-@@ -1012,8 +1013,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
+ from terminal_backends.process_stdin.command_check import checked
+@@ -1005,8 +1006,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
      def _env_poller_loop(self, session: ProcessSession, env: Any, log_path: str, pid_path: str, exit_path: str):
          """Background thread: poll a sandbox log file for non-local backends.
 
@@ -23,7 +23,7 @@ index cc68d26..6587f54 100644
          q = shlex.quote
          prev_output_bytes = 0  # byte offset already read from the log (bytes, not chars: the shell counts bytes)
          while not session.exited:
-@@ -1024,27 +1025,31 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
+@@ -1017,27 +1018,31 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                  if unreachable_tick(env, result, session):  # the poll never reached the process: not an exit
                      continue
                  reply = parse_log_delta_reply(result.get("output", ""))
@@ -44,7 +44,7 @@ index cc68d26..6587f54 100644
 -                        with session._lock:
 -                            if session.exited:
 -                                return
--                            session.output_buffer = ""
+-                            session.output_buffer = session.output_dropped = ""
 -                            session._scrubber.flush()  # with any value prefix held back from the old log
 -                    prev_output_bytes = reply.size
 -                if delta:
@@ -57,7 +57,7 @@ index cc68d26..6587f54 100644
 -                    self._check_watch_patterns(session, delta)
 -                    self._emit_output(session, delta)
 +                        if reply.offset < prev_output_bytes:
-+                            session.output_buffer = ""
++                            session.output_buffer = session.output_dropped = ""
 +                            session._scrubber.flush()  # with any value prefix held back from the old log
 +                        if reply.delta:
 +                            session._append_locked(reply.delta)
@@ -369,10 +369,10 @@ index 4c71390..28f0212 100644
 +        assert parse_final_log_snapshot(snapshot.decode(), 0, 0).delta == "ok\ufffd"
 diff --git a/tests/terminal_backends/test_process_registry_final_drain.py b/tests/terminal_backends/test_process_registry_final_drain.py
 new file mode 100644
-index 0000000..1e97b96
+index 0000000..4929df7
 --- /dev/null
 +++ b/tests/terminal_backends/test_process_registry_final_drain.py
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,196 @@
 +"""Regression tests for trustworthy final sandbox log snapshots."""
 +
 +import base64
@@ -541,7 +541,7 @@ index 0000000..1e97b96
 +    ("mode", "initial", "final", "expected"),
 +    [
 +        ("ok", b"", b"", ""),
-+        ("truncated", b"stale output", b"fresh", "fresh"),
++        ("truncated", b"x" * 200_005, b"fresh", "fresh"),
 +        ("ok", b"prefix \xf0\x9f", b"\x98\x80", "prefix 😀"),
 +        ("ok", b"prefix ", b"\xf0\x9f", "prefix \ufffd"),
 +        ("ok", b"prefix ", b"\xfftail", "prefix \ufffdtail"),
@@ -555,6 +555,7 @@ index 0000000..1e97b96
 +    )
 +    assert session.exit_code == 0
 +    assert session.output_buffer == expected
++    assert session.output_dropped == ""
 +    assert [event["type"] for event in notifications] == ["completion"]
 +    assert notifications[0]["output"] == expected
 +
