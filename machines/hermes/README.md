@@ -166,10 +166,13 @@ not include chat content.
 - Prometheus node and systemd exporters, OpenSSH, ZFS auto-scrub, and Sanoid.
 - `agent-browser.nix` packages the native Linux x86_64 GNU browser CLI
   (`@agent-browser/cli-linux-x64-gnu` 0.45.1).
-- Home Assistant plugin 2.0.6 is pinned from the
-  [NousResearch/hermes-official-plugins monorepo](https://github.com/NousResearch/hermes-official-plugins/tree/f8af18119e300bcc4bc6afaa49058ece21fc52d2/homeassistant)
+- Home Assistant plugin 2.1.0 is pinned from the
+  [NousResearch/hermes-official-plugins monorepo](https://github.com/NousResearch/hermes-official-plugins/tree/33c891aec59b045d53af2ac72910421b17b1d489/homeassistant)
   and enabled declaratively; runtime dependency installation remains disabled.
-  This update tightens service-target validation when entity filters are set.
+  This version fixes single service-target validation with entity filters and
+  honors `watch_all` alongside per-entity routing. Unavailability alerts stay
+  enabled by default; `report_unavailable: false` suppresses them while
+  retaining real state changes across outages.
   Cron notifications prefer `notify.<target>`, with a grouped `notify.notify`
   fallback when Home Assistant reports no such service.
 - The Hermes package is temporarily patched so the left-core migration checks
@@ -211,7 +214,8 @@ The gateway serves these read-only assets directly from the package.
 Use `nodes.hermes-agent.locked.rev` in [`flake.lock`](../../flake.lock) to
 identify the source revision. [`package.nix`](package.nix) stamps the stable
 release and the number of commits since that tag, following upstream's
-`scripts/releases/distance.py`. Recheck both on named-input updates and remove
+`scripts/releases/distance.py` (`1.1.2+4665.gff2d3e6` at this pin).
+Recheck both on named-input updates and remove
 the overrides when the upstream Nix package supplies correct release and
 canary metadata.
 
@@ -266,14 +270,17 @@ an offline check: `python3 -B tests/opencode-models.py`.
 
 ## Firecrawl image snapshot
 
-The GHCR snapshot checked on 2026-12-22 pins the Firecrawl API at `2.11.986`
-(build `40941b74d19f30fd52c11d6f6f0cb6937e20ee0d`, index digest
-`sha256:3e115a03fe27d39fd0de35c0f2b517f8d3a88f4e95ee9bb8c3e82f6febe10935`), Playwright at
-`sha-2728749372ee`, and NuQ PostgreSQL at `sha-0a1171bba964`. All three
-pinned digests cover `linux/amd64` and `linux/arm64`.
-The API image version is published
-[from `main`](https://github.com/firecrawl/firecrawl/blob/40941b74d19f30fd52c11d6f6f0cb6937e20ee0d/.github/workflows/deploy-image.yml)
-independently of the [v2.11.0 GitHub release](https://github.com/firecrawl/firecrawl/releases/tag/v2.11.0).
+The GHCR snapshot checked on 2026-12-30 pins the Firecrawl API at `2.11.995`
+(build `fb17b5f2203761c76769d57e5216b890d60b775a`, index digest
+`sha256:8079ed3dcf5bbb4742f63d1e416a53b3a12a5ea596004f050f26f6fb13a8eba9`).
+The `2.11.995` and `2.11.995-production` tags resolve to this same index;
+its `linux/amd64` and `linux/arm64` manifests match the build's
+`sha-fb17b5f22037-linux-*` tags. The
+[image workflow](https://github.com/firecrawl/firecrawl/blob/fb17b5f2203761c76769d57e5216b890d60b775a/.github/workflows/deploy-image.yml)
+publishes from `main` independently of the
+[v2.11.0 GitHub release](https://github.com/firecrawl/firecrawl/releases/tag/v2.11.0).
+Playwright stays at `sha-2728749372ee` and NuQ PostgreSQL at `sha-0a1171bba964`;
+both pins cover `linux/amd64` and `linux/arm64`.
 
 Redis is pinned to
 `docker.io/library/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2`.
@@ -283,9 +290,12 @@ node name so it opens the existing Mnesia data. The five `podman-firecrawl-*`
 units keep the existing `/var/lib/firecrawl` bind mounts, host networking,
 resource limits, secrets, and API dependencies. The Hermes client still uses
 `http://127.0.0.1:3002`.
-The [API harness](https://github.com/firecrawl/firecrawl/blob/40941b74d19f30fd52c11d6f6f0cb6937e20ee0d/apps/api/src/harness.ts)
+The [API harness](https://github.com/firecrawl/firecrawl/blob/fb17b5f2203761c76769d57e5216b890d60b775a/apps/api/src/harness.ts)
 starts a dedicated extract worker only if its role is installed. Hermes's
-`web_extract` calls Firecrawl's scrape endpoint, not its extract endpoint.
+`web_extract` calls Firecrawl's scrape endpoint. The API entrypoint and harness
+command are unchanged, and the source comparison shows no changes to the harness
+or database migrations. Check both a scrape through Hermes and a queued crawl
+after an approved activation.
 
 A NixOS build does not pull or start these images or test existing data. See
 [boot cutover and rollback](#podman-boot-cutover-and-rollback).

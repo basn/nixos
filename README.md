@@ -68,7 +68,8 @@ may prevent persistent UI setting changes, or activation may replace them.
 Battlestation provisions the
 [Home Assistant and NixOS MCPs](machines/battlestation/README.md#local-mcp-servers)
 in its system closure. Laptop keeps the shared launchers, which use the locked
-`nixpkgs-unstable-small` input from the checkout at `/home/basn/nixos`. UniFi and
+`nixpkgs-unstable-small` input from the checkout at `/home/basn/nixos`. The
+[UniFi MCP 0.2.23](https://github.com/yo61/unifi-mcp/releases/tag/v0.2.23) and
 draw.io also use that checkout path for their Node.js environment on both hosts.
 
 ## Flake Outputs

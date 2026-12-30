@@ -2,7 +2,7 @@ diff --git a/hermes_cli/left_core_migration/homes.py b/hermes_cli/left_core_migr
 index 4ed4ad8..b319a2f 100644
 --- a/hermes_cli/left_core_migration/homes.py
 +++ b/hermes_cli/left_core_migration/homes.py
-@@ -176,4 +176,8 @@ def _home_env(home: Path, name: str, *, process_env: bool) -> str:
+@@ -191,4 +191,8 @@ def _home_env(home: Path, name: str, *, process_env: bool) -> str:
  def plugin_present(plugin: str, home: Path) -> bool:
 -    """Installed in *home* (enabled or not: a user who disabled it chose to). Read-only."""
 -    return (home / "plugins" / plugin).is_dir()
@@ -79,17 +79,17 @@ index 526a677..d487e67 100644
 -    (home / "plugins" / "homeassistant").mkdir(parents=True)
 +    _directory_plugin(home / "plugins" / "homeassistant")
      selections = {"telegram": ["web"], "acp": ["hermes-acp"], "webhook": ["hermes-webhook"]}
-@@ -304,3 +345,3 @@ def test_the_migration_installs_once_so_a_removal_sticks(tmp_path, monkeypatch):
+@@ -305,3 +346,3 @@ def test_the_migration_installs_once_so_a_removal_sticks(tmp_path, monkeypatch):
          calls.append(name)
 -        plugin.mkdir(parents=True)
 +        _directory_plugin(plugin)
          return {"ok": True}
-@@ -414,3 +455,3 @@ def test_old_spotify_commands_point_at_the_plugin(tmp_path, monkeypatch):
+@@ -415,3 +456,3 @@ def test_old_spotify_commands_point_at_the_plugin(tmp_path, monkeypatch):
      assert "plugins install spotify" in lcm.moved_command_hint("hermes", "spotify")
 -    (home / "plugins" / "spotify").mkdir(parents=True)  # installed but disabled
 +    _directory_plugin(home / "plugins" / "spotify", name="spotify")  # installed but disabled
      assert "plugins enable spotify" in lcm.moved_command_hint("hermes", "spotify")
-@@ -435,3 +476,3 @@ def test_old_mcp_serve_spelling_names_the_plugin_command(tmp_path, monkeypatch,
+@@ -436,3 +477,3 @@ def test_old_mcp_serve_spelling_names_the_plugin_command(tmp_path, monkeypatch,
      assert "plugins install mcp-serve" in err
 -    (home / "plugins" / "mcp-serve").mkdir(parents=True)
 +    _directory_plugin(home / "plugins" / "mcp-serve", name="mcp-serve")

@@ -9,8 +9,9 @@ specialisation is retained in `specialisation.nix`; it is currently disabled.
 
 The pinned [CachyOS kernel package](https://github.com/xddxdd/nix-cachyos-kernel/issues/115)
 disables Rust for ThinLTO builds with `pahole` older than 1.33 to avoid BTF failures
-in Rust modules. The current kernel package uses `pahole` 1.32. CachyOS
-BORE/ThinLTO, x86-64-v3, BTF, and ZFS remain enabled.
+in Rust modules. The pinned CachyOS 7.4.0-5 kernel uses `pahole` 1.32.
+Battlestation pairs the BORE/ThinLTO x86-64-v3 variant with `zfs_cachyos` 2.4.5
+and keeps BTF enabled.
 
 `audio.nix` contains PipeWire and device rules, `desktop.nix` contains the
 Wayland desktop and greeter setup, `cachyos-proton.nix` provides the local
@@ -114,7 +115,7 @@ overlay in [`default.nix`](default.nix) disables only `panfrost-virtio` in the
 32-bit Mesa used by graphics and Steam. AMD and Intel virtio support, the
 rest of 32-bit graphics, and x86_64 Mesa keep their existing settings.
 
-The pinned `nixpkgs-unstable-small` revision `728ba4f035f2` applies
+The pinned `nixpkgs-unstable-small` revision `b81e9f8b143b` applies
 [upstream fix `e47f53b9`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/e47f53b945d1e9e1fe1d1ed617835c9d7aa0d470).
 The overlay stays in place until battlestation's `pkgs.pkgsi686Linux.mesa`
 builds with Panfrost virtio enabled and the overlay removed.
