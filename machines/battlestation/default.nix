@@ -11,6 +11,7 @@
     ./audio.nix
     ./cachyos-proton.nix
     ./desktop.nix
+    ./gamma-boost.nix
     ./hid.nix
     ./opencode.nix
     ./specialisation.nix

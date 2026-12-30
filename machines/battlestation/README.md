@@ -96,6 +96,35 @@ these declarative defaults.
 - Steam, Gamescope support, and 32-bit graphics; the VR specialisation remains
   available but disabled.
 
+## DP-1 gamma boost
+
+After activation, run `gamma-boost` from the Umbriel session or use these
+battlestation-only shortcuts:
+
+| Shortcut | Command | Effect |
+| --- | --- | --- |
+| Super+F9 | `gamma-boost normal` | Release gamma control and restore the original ramp |
+| Super+F10 | `gamma-boost dusk` | Mild boost (1.35) |
+| Super+F11 | `gamma-boost night` | Stronger boost (1.8) |
+| Super+F12 | `gamma-boost extreme` | Maximum boost (3.0) |
+| Super+G | `gamma-boost toggle` | Switch between normal and the last successful boost (initially dusk) |
+
+Use `gamma-boost set 1.8` for a custom value from 1.0 to 3.0 inclusive.
+`set 1.0` is equivalent to `normal`. Toggle remembers custom values too, for
+the current Wayland socket in the login runtime directory.
+
+The native Wayland gamma ramp affects everything shown on the 180 Hz Samsung
+Odyssey G5 on DP-1, including the desktop, games, and video. DP-2 is never
+selected. There are no Steam Launch Options or vkBasalt changes.
+
+Nothing controls the display until a boost is requested. Press Super+F9 or run
+`gamma-boost normal` for a manual reset; the boost also ends when its client
+exits or you leave the session. If the shortcut appears to do nothing, run the
+command in a terminal to see whether the compositor lacks gamma control, the
+DP-1 monitor is unavailable, or control was denied (for example, another
+client already owns it). If a boost drops after it was applied, check
+`journalctl -t gamma-boost` for a disconnect or revoked gamma control.
+
 ## Raw HID access
 
 [`hid.nix`](hid.nix) grants the active local seat user access to `hidraw`
