@@ -1,0 +1,27 @@
+{
+  "strataSource": "d339af10f7739b49ffcf49349250d7aef39a45a3",
+  "modelRepository": "strata-engine/Qwen4-35B-A3B-Strata",
+  "modelRevision": "7075570aadec5c33168c9295521d032bc2b83c48",
+  "compact": {
+    "Qwen4-35B-A3B-Compact.strata": [11489329152, "57bd0ebba1813cbbc0677803fe63ea35a09bb6131273da765a8a2dde979a4829"],
+    "Qwen4-35B-A3B-PLE-Q4.gguf": [11520226288, "2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60"],
+    "tokenizer/chat_template.jinja": [11897, "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"],
+    "tokenizer/generation_config.json": [201, "fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc"],
+    "tokenizer/tokenizer.json": [13305274, "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"],
+    "tokenizer/tokenizer_config.json": [8645, "316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9"]
+  },
+  "mtp": {
+    "Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata": [375226368, "33251c4b0d37c7f1daae070c85d27636310a097a7353f5595f6e9114a4632248"]
+  },
+  "dflash2Repository": "RadixArk/Qwen4-35B-A3B-Dflash2",
+  "dflash2Revision": "e2d573467f835d61d460885e34eb2b0fdd52f187",
+  "dflash2": {
+    "config.json": [2072, "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f"],
+    "model.safetensors": [790326352, "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d"]
+  },
+  "dflash2Packs": {
+    "qwen4-35b-a3b-dflash2.q4_0.pack": [405419008, "b7db0283da0ac68ee28a338876ca71216af285f958b65a2e5af6d4352d6d0476"],
+    "qwen4-35b-a3b-dflash2.q4_0-selq4.pack": [222655488, "af02d7e35c0f6f48124096cd695a823e15ae10e3c3770e63493dc8475ab946c3"]
+  },
+  "draftVocab": [425196, "b1e1d3a7a9e4bf862dcd5923ce661fb59bbd07907e594df5cf86a62ac235cb91"]
+}

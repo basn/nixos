@@ -89,15 +89,15 @@ in
     };
 
     context = lib.mkOption {
-      type = lib.types.ints.positive;
+      type = lib.types.ints.between 16 131072;
       default = 32768;
       description = "Maximum context length in tokens.";
     };
 
     parallel = lib.mkOption {
-      type = lib.types.ints.between 1 8;
+      type = lib.types.enum [ 1 ];
       default = 1;
-      description = "Maximum number of concurrent requests. MTP is active with one request at a time.";
+      description = "Number of inference slots. The Compact launcher supports one slot.";
     };
 
     draft = lib.mkOption {
@@ -143,6 +143,8 @@ in
         "/dev/nvidia0 rw"
         "/dev/nvidiactl rw"
         "char-nvidia-uvm rw"
+        # NVML reads this capability node during the launcher's nvidia-smi query.
+        "/dev/nvidia-caps/nvidia-cap2 r"
       ];
       description = "Systemd DeviceAllow entries for NVIDIA compute devices.";
     };
@@ -154,9 +156,9 @@ in
     };
 
     memoryMax = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.strMatching "(infinity|[1-9][0-9]*[KMGTPE]?)";
       default = "infinity";
-      description = "Systemd MemoryMax hard limit for host RAM.";
+      description = "Systemd MemoryMax hard limit for host RAM, as an absolute size (e.g. 14G) or infinity.";
     };
 
     memorySwapMax = lib.mkOption {
@@ -193,7 +195,10 @@ in
       };
       serviceConfig = sandbox // {
         Type = "exec";
+        # The launcher can find NixOS's nvidia-smi via /run/current-system/sw/bin.
         ExecStart = launch;
+        # CUDA host registration needs pinned RAM; give it no more than the unit's RAM budget.
+        LimitMEMLOCK = if cfg.memoryMax == "infinity" then "8G" else cfg.memoryMax;
         IPAddressDeny = "any";
         IPAddressAllow = cfg.allowedAddresses;
         Restart = "on-failure";
