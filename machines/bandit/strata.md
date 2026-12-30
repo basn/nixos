@@ -1,0 +1,166 @@
+# Strata on Bandit
+
+[`services.banditInference.backend`](nvidia.nix) defaults to `llama-cpp`.
+Selecting `strata` disables `llama-server` and installs the Strata service and
+its manual preparation unit. Both backends use TCP/8080; allow downtime between
+them. Hermes (including Jared), OpenCode, and other provider configurations
+do not change as part of this rollout.
+
+## What this runs
+
+- [`pkgs/strata`](../../pkgs/strata/default.nix) builds the
+  [Strata v0.2.46 source release](https://github.com/Niko1221/Strata/releases/tag/v0.2.46)
+  with CUDA 12.9 for Bandit's Turing GPU (`sm_75`) only. It uses the `q4_lite`
+  geometry, exposes GPU 0 and relies on Bandit's NVIDIA driver at runtime.
+- The preset uses the [older official Compact model](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
+  (`Qwen4-35B-A3B-Compact.strata`, about 11.49 GB). The larger
+  `Qwen4-35B-A3B-Compact-v3.strata` is not a substitute. Compact uses the Q4
+  PLE n-gram table (`Qwen4-35B-A3B-PLE-Q4.gguf`, about 11.52 GB) on the host
+  side, so host memory and storage I/O matter in addition to VRAM. Allow extra
+  disk space for the draft sidecar, temporary downloads, and generated files.
+- The initial profile uses 32,768 tokens, one request at a time, and MTP
+  drafting. DFlash2 is a separate trial; change the draft mode only after
+  measuring the MTP baseline. This is a text inference endpoint. Use the model
+  ID returned by `/v1/models`; the Gemma alias belongs to `llama-server`.
+- [`strata-prepare.service`](../../modules/strata.nix) is a manual download
+  and preparation step under the `strata` account. State is in `/var/lib/strata`
+  and the cache, including CUDA cache, is in `/var/cache/strata`; both are
+  private to the service. Inference uses the prepared files offline.
+  Both units have a 10 GiB host-memory reclaim/throttle threshold, a 14 GiB
+  hard limit, and zero swap allowance. These limits do not cap GPU VRAM.
+
+## Network and admission
+
+The Strata API listens on Bandit's NetBird address `100.86.31.113:8080`.
+Use `http://bandit.netbird.basn.se:8080/v1` from an authorized peer; the
+systemd IP allowlist permits `100.64.0.0/10`. The API is plain HTTP and has
+no application authentication here. NetBird policy is the peer access
+boundary. Keep the hostname pointed at the `wt0` address and update the
+configured bind if it changes. Check that the address is assigned before
+starting the service: systemd ordering after NetBird does not guarantee
+address readiness. Expect no listener on the LAN or loopback for Strata,
+even though Bandit's host firewall permits TCP/8080 for the default backend.
+
+## Validate and obtain the exact closure
+
+From the checkout root, use Bash. These are evaluation-only checks with
+import-from-derivation disabled. The second evaluates the same opt-in
+configuration intended for the first maintenance window:
+
+```bash
+opts=(--option allow-import-from-derivation false --no-update-lock-file --no-write-lock-file)
+ref=.
+nix eval "${opts[@]}" --raw "$ref#nixosConfigurations.bandit.config.system.build.toplevel.drvPath"
+stage='bandit: (bandit.extendModules {
+  modules = [{
+    services.banditInference.backend = "strata";
+    services.strata.startAtBoot = false;
+  }];
+}).config.system.build.toplevel'
+nix eval "${opts[@]}" --raw "$ref#nixosConfigurations.bandit" \
+  --apply "bandit: (($stage) bandit).drvPath"
+stage_system=$(nix eval "${opts[@]}" --raw "$ref#nixosConfigurations.bandit" \
+  --apply "bandit: (($stage) bandit).outPath")
+```
+
+For rollout, set `ref` to the approved, exact flake revision and use the same
+extension. Build only on an approved builder or with explicit local-build
+approval. Obtain the exact closure from the trusted Attic cache
+(`https://attic.basn.se/nixos`) if published there. The default Bandit closure,
+an opt-in closure with `startAtBoot = true`, and the staged closure are
+different outputs. A cache entry for one does not cover the others. The
+model and prepared state are managed by the prepare unit, outside the cache
+closure. After approval to stage the exact closure on Bandit, fetch it with
+`sudo nix copy --from https://attic.basn.se/nixos "$stage_system"` if it
+isn't already present. Evaluation and Attic availability do not verify GPU
+inference.
+
+## First maintenance window
+
+Get explicit approval for activation, model preparation and download, and
+starting inference. On `bandit`, check `nixos-upgrade.service` and
+`nixos-upgrade.timer` so a nightly switch cannot race the trial. Save the
+known-good system path with `readlink -f /run/current-system`, confirm
+`llama-server` is healthy, and have the rollback path available. Check free disk
+space, host memory, and GPU headroom; use a quiet window without transcodes or
+other GPU jobs.
+
+1. Activate the approved, already realized closure with
+   `sudo "$stage_system/bin/switch-to-configuration" test`, where
+   `stage_system` is the exact evaluated output path. `test` activates now
+   without installing the boot default. This takes the old API offline.
+   Verify the running path and confirm neither inference service is active.
+2. With download and preparation approved, run
+   `sudo systemctl start strata-prepare.service`. Check
+   `sudo journalctl -b -u strata-prepare.service -n 80 --no-pager` and
+   `systemctl show strata-prepare.service -p Result -p ExecMainStatus`.
+   Continue only after a successful exit; a completed oneshot is normally
+   inactive. Keep the prepared files for subsequent starts.
+3. With inference start approved, run `sudo systemctl start strata.service`.
+   Check `systemctl is-active strata.service`, `systemctl --failed`, the
+   Strata journal, and `ss -ltn 'sport = :8080'`. From an authorized NetBird
+   peer, check `/health`, `/v1/models`, and a small `/v1/chat/completions`
+   request. Check that TCP/8080 is unreachable from an unauthorized peer and
+   via the LAN. Inspect service memory, OOM events, host memory pressure,
+   NVIDIA utilization/VRAM, and kernel GPU errors during the trial.
+4. Run the [inference benchmark and API checks](benchmarks/README.md) in the
+   approved window. Record the exact generation, model, and draft mode and
+   compare with the Gemma baseline. These models differ, so performance
+   comparisons do not establish equivalent output quality. Do not treat
+   readiness alone as evidence that the full 32K context or tool calls work
+   for a particular client.
+5. To persist a successful trial, obtain separate approval for the permanent
+   switch and any decision to enable boot startup. Build or fetch the exact
+   intended closure first. With `startAtBoot = false`, a boot leaves inference
+   stopped until an operator starts Strata. The prep unit is manual either way.
+
+## Separate 65,536-token trial
+
+The initial 32,768-token profile is blocked for Hermes. The pinned Hermes Agent
+1.0.6 reads the served context from `/v1/models` and rejects a custom route below
+64,000 tokens. Setting a larger context only in Hermes can bypass its startup
+guard, but Strata still rejects requests beyond its actual window. The
+[offline interoperability checks](../../pkgs/strata/tests/README.md) passed the
+Chat Completions protocol checks using upstream's Python server and fake
+engine, including streaming reasoning and tool calls. With the fake engine
+actually configured for 65,536 tokens, discovery, the Hermes startup guard,
+and an over-32K request passed. Those checks do not establish that Compact
+serves that window on Bandit's GPU within its memory limits.
+
+Keep the first maintenance window at 32,768. If that baseline is stable, get
+separate approval to build or obtain the exact 65,536-token closure, activate
+it, and run inference and long-context checks. For this trial only, add the
+following module in place of `modules` in the `stage` expression above.
+`lib.mkForce` overrides Bandit's explicit `32768` assignment:
+
+```nix
+modules = [ ({ lib, ... }: {
+  services.banditInference.backend = "strata";
+  services.strata.startAtBoot = false;
+  services.strata.context = lib.mkForce 65536;
+}) ];
+```
+
+Re-evaluate and use the new exact closure path. Keep the same model, MTP,
+single request, and memory limits. If Strata is still running from the
+baseline trial, stop it with approval before the test switch. Reuse prepared
+assets if present and valid. On Bandit, check that `/v1/models` reports
+65,536, then run a prompt that tokenizes above 32,768 and near the new limit,
+leaving room for output. Check that the request completes without truncation
+and monitor host RAM, cgroup memory events, VRAM and GPU errors. Roll back if
+the launcher rejects the available VRAM or the workload cannot run within the
+existing limits. This trial leaves all provider configurations unchanged.
+
+## Rollback
+
+Agree on rollback authority before the window. Roll back if preparation or
+inference fails, memory or GPU pressure affects other services, or the API is
+reachable outside the intended boundary. For a `test` activation, on Bandit
+reactivate the recorded known-good system:
+`sudo "$previous_system/bin/switch-to-configuration" test`. After a persistent
+switch, select the recorded prior system generation and switch back (use
+`sudo nixos-rebuild switch --rollback` only if that is the immediately
+previous generation). Verify `/run/current-system`, `systemctl is-active
+llama-server.service`, `systemctl --failed`, and Gemma's health and model ID
+at `http://127.0.0.1:8080`. Confirm Strata no longer serves TCP/8080. Keep
+the Strata state and cache for diagnosis.

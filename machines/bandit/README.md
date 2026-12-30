@@ -24,9 +24,10 @@ checks. Set a persistent hold before private media, auth, or restore work.
   Nginx. TypeType Go 1.24.1 was verified on Bandit generation 98 on 2026-12-21;
   see the [upgrade record and recovery guidance](../../docs/typetype.md).
 - Automation: ESPHome Device Builder and the host chassis-fan service.
-- Local inference: CUDA-backed `llama-server` serves Gemma 4 12B IT Q8_0
+- Default local inference: CUDA-backed `llama-server` serves Gemma 4 12B IT Q8_0
   (`unsloth/gemma-4-12b-it-GGUF`, `gemma-4-12b-it-Q8_0.gguf`)
-  as `gemma-4-12b-local` on TCP/8080.
+  as `gemma-4-12b-local` on TCP/8080. [Strata](strata.md) is an opt-in
+  alternative for Qwen4-35B-A3B Compact, with its own staged rollout and rollback.
 
 The [Plex package override](services/plex.nix) uses the official Debian amd64
 artifact for Plex Media Server `1.43.6.11212-fa660d0cd`. On 2026-12-22, Plex's
@@ -79,7 +80,7 @@ Keep both ports on trusted networks, and approve pairing in Device Builder
 only after verifying the peer's identity. No firewall rule is managed here.
 `sudo podman port esphome 6055/tcp` should report only `192.168.180.10:6055`.
 
-## Local inference networking
+## Default local inference networking
 
 `llama-server` listens on `0.0.0.0:8080`, and the host firewall permits
 TCP/8080 on all interfaces. This deliberately makes the OpenAI-compatible API
