@@ -50,7 +50,7 @@ jobs:
           path: main
           fetch-depth: 1
           persist-credentials: false
-      - name: Build Strata and validate the Bandit configurations
+      - name: Validate Strata and build both Bandit closures
         id: build
         working-directory: feature
         shell: bash
@@ -72,8 +72,12 @@ jobs:
             main = (builtins.getFlake mainRef).nixosConfigurations.bandit.config;
             feature = (builtins.getFlake featureRef).nixosConfigurations.bandit;
             default = feature.config;
+            strataSelection = { services.banditInference.backend = "strata"; };
             optIn = (feature.extendModules {
-              modules = [ { services.banditInference.backend = "strata"; } ];
+              modules = [ strataSelection ];
+            }).config;
+            staged = (feature.extendModules {
+              modules = [ strataSelection { services.strata.startAtBoot = false; } ];
             }).config;
             lib = feature.pkgs.lib;
             toplevel = cfg: cfg.system.build.toplevel;
@@ -121,6 +125,13 @@ jobs:
                 && (service optIn "strata-prepare").wantedBy == [ ]
                 && (service optIn "strata-prepare").requiredBy == [ ])
                 "Opt-in Bandit must enable Strata at boot and keep preparation manual";
+              assert check (enabled staged "strata"
+                && !staged.systemd.services.llama-server.enable
+                && (service staged "strata").wantedBy == [ ]
+                && (service staged "strata").requiredBy == [ ]
+                && (service staged "strata-prepare").wantedBy == [ ]
+                && (service staged "strata-prepare").requiredBy == [ ])
+                "Staged Strata must install the service without starting inference or preparation at boot";
               assert check (lib.hasInfix " --host 0.0.0.0 --port 8080 "
                 (service default "llama-server").serviceConfig.ExecStart
                 && optIn.services.strata.host == "100.86.31.113"
@@ -134,8 +145,10 @@ jobs:
               {
                 featureDefault = defaultDrv;
                 featureStrata = (toplevel optIn).drvPath;
+                stagedStrata = (toplevel staged).drvPath;
               };
             package = optIn.services.strata.package;
+            driverStubPath = "${lib.getLib feature.pkgs.cudaPackages_12_9.cuda_cudart}/lib/stubs";
             defaultSystem = toplevel default;
             strataSystem = toplevel optIn;
           }
@@ -157,6 +170,19 @@ jobs:
           printf 'package_built=true\n' >> "$GITHUB_OUTPUT"
           printf 'Strata package: %s\n' "$package" >> "$GITHUB_STEP_SUMMARY"
 
+          driver_stub=$(run_nix eval "${args[@]}" --option allow-import-from-derivation false --raw driverStubPath)
+          # Like the package install check, use only the CUDA loader stub for
+          # this offline probe; --build-info returns before CUDA initialization.
+          LD_LIBRARY_PATH="$driver_stub" "$package/bin/strata" --build-info
+          LD_LIBRARY_PATH="$driver_stub" "$package/bin/strata-python" -B - "$package/bin/strata" <<'PY'
+          import sys
+          sys.path.insert(0, "pkgs/strata")
+          import launch
+
+          launch.probe_engine(sys.argv[1])
+          PY
+          "$package/bin/strata-python" -B pkgs/strata/tests/launcher.py -v
+
           run_nix eval "${args[@]}" --option allow-import-from-derivation false --json checks
           if comparison=$(run_nix eval "${args[@]}" --option allow-import-from-derivation false --raw comparison); then
             printf '%s\n' "$comparison"
@@ -170,11 +196,6 @@ jobs:
             printf '%s\n' "$comparison"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [[ ! -f pkgs/strata/launch.py ]]; then
-            echo '::notice::Launcher is absent in this validation snapshot. Skipping both system builds.'
-            printf '\nSystem builds skipped: the launcher is absent from this snapshot.\n' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           default_system=$(run_nix build "${args[@]}" --no-link --print-out-paths defaultSystem)
           strata_system=$(run_nix build "${args[@]}" --no-link --print-out-paths strataSystem)
           test -d "$default_system"
