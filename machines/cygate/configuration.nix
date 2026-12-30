@@ -111,6 +111,8 @@
     max-jobs = 2;
     # Each build gets this parallelism hint; concurrent builds share the VM.
     cores = 8;
+    filetransfer-retry-attempts = 3;
+    filetransfer-retry-delay-rate-limited = 30000;
   };
   systemd.services.nix-daemon.serviceConfig = {
     CPUQuota = "2800%";

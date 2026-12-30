@@ -86,12 +86,13 @@ reset time and fails immediately if the required wait exceeds the remaining
 budget. A rejected token, an unrelated HTTP error, or a connection failure
 fails the probe without a retry.
 
-Nix retries individual transfers, with at most three attempts and a longer
-base backoff for HTTP 429/503. The workflow uses the delay Nix reports for
-GitHub rate limits (including its handling of `Retry-After`) and aborts the
-command if the cumulative delay would exceed 120 seconds. Terminal GitHub
-rate limits are reported without raw response bodies. The workflow never
-retries an entire Nix build.
+The workflow inherits the [`nixos-sov` host-wide Nix transfer retry policy](../machines/cygate/README.md#nix-transfer-retries):
+at most three attempts per transfer and a 30-second base backoff for HTTP
+429/503. The workflow wrapper separately caps cumulative GitHub rate-limit
+delays at 120 seconds per Nix command. It uses the delays Nix reports
+(including its handling of `Retry-After`) and aborts the command if the next
+delay would exceed that budget. Terminal GitHub rate limits are reported
+without raw response bodies. The workflow never retries an entire Nix build.
 
 Offline checks: `python3 -B tests/build-cache-workflow.py`.
 

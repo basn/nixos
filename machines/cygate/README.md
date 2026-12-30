@@ -25,6 +25,15 @@ their own parallelism and reduce contention on the VM. The Nix daemon retains
 its `2800%` CPU quota and `22G`/`26G` memory thresholds. The fleet build/cache
 workflow inherits the host's Nix build settings.
 
+## Nix transfer retries
+
+The host-wide Nix configuration allows up to three attempts per transfer
+(`filetransfer-retry-attempts = 3`) and sets a 30-second base backoff for HTTP
+429/503 (`filetransfer-retry-delay-rate-limited = 30000`). The runner inherits
+these settings. The [workflow wrapper](../../docs/github-build-cache.md#github-credentials)
+separately enforces a 120-second cumulative budget for reported GitHub
+rate-limit delays per Nix command.
+
 ## Migrating from GRUB to systemd-boot
 
 This applies to `nixos-sov`, not `nixos-sov2`. systemd-boot uses `/boot` and the

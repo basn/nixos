@@ -144,11 +144,7 @@ run_nix() (
   directory="$(mktemp -d)" || return 1
   trap 'rm -rf -- "$directory"' EXIT
   mkfifo -m 0600 "$directory/stderr" || return 1
-  # Increase the base delay for Nix's native 429/503 backoff while leaving its
-  # jitter and Retry-After handling in charge of the actual transfer schedule.
-  nix --log-format raw --option filetransfer-retry-attempts 3 \
-    --option filetransfer-retry-delay-rate-limited 30000 \
-    "$@" 2>"$directory/stderr" &
+  nix --log-format raw "$@" 2>"$directory/stderr" &
   pid=$!
   trap 'kill -TERM "$pid" 2>/dev/null || true; exit 143' TERM
   trap 'kill -INT "$pid" 2>/dev/null || true; exit 130' INT

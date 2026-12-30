@@ -145,8 +145,7 @@ class BuildCacheWorkflow(unittest.TestCase):
         self.assertIn("retry in 9500ms", result.stderr)
         self.assertEqual(
             (self.scratch / "nix_calls").read_text().splitlines(),
-            ["--log-format raw --option filetransfer-retry-attempts 3 "
-             "--option filetransfer-retry-delay-rate-limited 30000 build"],
+            ["--log-format raw build"],
         )
 
     def test_nix_transfer_stops_on_excessive_wait(self):
