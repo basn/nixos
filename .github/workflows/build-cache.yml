@@ -1,225 +1,351 @@
-name: Temporary Bandit Strata validation
+name: Build and cache NixOS systems
 
-# Commit this workflow only to ci/bandit-strata-validation, never the PR branch.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# The persistent runner builds the fleet serially. Never overlap runs that
+# could contend for its constrained Nix daemon or Attic credentials.
 concurrency:
-  # The single matching runner serializes jobs. Keep its main workflow queue independent.
-  group: nixos-bandit-strata-validation
+  group: nixos-fleet-build-cache
   cancel-in-progress: false
 
 jobs:
-  bandit:
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.repository_owner == 'basn' &&
-      github.repository == 'basn/nixos' &&
-      github.ref == 'refs/heads/ci/bandit-strata-validation'
+  validate:
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, nixos, nix-nightly]
-    timeout-minutes: 360
+    timeout-minutes: 30
+    outputs:
+      build_matrix: ${{ steps.select-machines.outputs.matrix }}
+      has_affected_hosts: ${{ steps.select-machines.outputs.has_affected_hosts }}
+    env:
+      NIX_CONFIG: |
+        access-tokens = github.com=${{ secrets.NIX_GITHUB_TOKEN }}
     steps:
-      - name: Confirm runner and isolate temporary state
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Prepare isolated Nix cache
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$RUNNER_NAME" != nixos-sov ]]; then
-            echo '::error::This job must run on nixos-sov.'
-            exit 1
-          fi
-          work="$RUNNER_TEMP/bandit-strata-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          install -d -m 0700 "$work" "$work/cache" "$work/attic"
-          {
-            printf 'BANDIT_WORK=%s\n' "$work"
-            printf 'XDG_CACHE_HOME=%s/cache\n' "$work"
-          } >> "$GITHUB_ENV"
-      - name: Check out dispatched validation revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          path: feature
-          fetch-depth: 1
-          persist-credentials: false
-      - name: Check out GitHub main baseline
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/heads/main
-          path: main
-          fetch-depth: 1
-          persist-credentials: false
-      - name: Validate Strata and build both Bandit closures
-        id: build
-        working-directory: feature
+          nix_cache_dir="$RUNNER_TEMP/nix-cache-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-validate"
+          install -d -m 0700 "$nix_cache_dir"
+          printf 'XDG_CACHE_HOME=%s\n' "$nix_cache_dir" >> "$GITHUB_ENV"
+      - name: Verify Nix GitHub credential
         shell: bash
         env:
           NIX_GITHUB_TOKEN: ${{ secrets.NIX_GITHUB_TOKEN }}
-          NIX_CONFIG: |
-            access-tokens = github.com=${{ secrets.NIX_GITHUB_TOKEN }}
+        run: bash .github/scripts/nix-github.sh verify
+      - name: Generate machine build matrix
+        id: build-matrix
+        shell: bash
         run: |
           set -euo pipefail
-          feature_sha=$(git rev-parse HEAD)
-          main_sha=$(git -C "$GITHUB_WORKSPACE/main" rev-parse HEAD)
-          test "$feature_sha" = "$GITHUB_SHA"
-          printf 'Main baseline: %s\nFeature: %s\n' "$main_sha" "$feature_sha"
-          bash .github/scripts/nix-github.sh verify
-
-          cat > "$BANDIT_WORK/bandit.nix" <<'NIX'
-          { mainRef, featureRef }:
-          let
-            main = (builtins.getFlake mainRef).nixosConfigurations.bandit.config;
-            feature = (builtins.getFlake featureRef).nixosConfigurations.bandit;
-            default = feature.config;
-            strataSelection = { services.banditInference.backend = "strata"; };
-            optIn = (feature.extendModules {
-              modules = [ strataSelection ];
-            }).config;
-            staged = (feature.extendModules {
-              modules = [ strataSelection { services.strata.startAtBoot = false; } ];
-            }).config;
-            lib = feature.pkgs.lib;
-            toplevel = cfg: cfg.system.build.toplevel;
-            defaultDrv = (toplevel default).drvPath;
-            mainDrv = (toplevel main).drvPath;
-            revision = cfg:
-              let value = cfg.system.configurationRevision or null;
-              in if value == null then "(unset)" else value;
-            service = cfg: name: cfg.systemd.services.${name} or null;
-            enabled = cfg: name:
-              let unit = service cfg name; in unit != null && unit.enable;
-            serviceNames = cfg: builtins.filter
-              (name: !(builtins.elem name [ "llama-server" "strata" "strata-prepare" ]))
-              (builtins.attrNames cfg.systemd.services);
-            unitText = cfg: name: (cfg.systemd.units."${name}.service" or { }).text or null;
-            unrelatedUnits = [
-              "atticd" "jellyfin" "nginx" "plex" "qbittorrent" "rclone" "sonarr" "radarr"
-            ];
-            check = ok: message: if ok then true else throw message;
-          in {
-            comparison = lib.concatStringsSep "\n" [
-              "- Main default derivation: ${mainDrv}"
-              "- Feature default derivation: ${defaultDrv}"
-              "- Main system.configurationRevision: ${revision main}"
-              "- Feature system.configurationRevision: ${revision default}"
-              (if mainDrv == defaultDrv then "- Default derivations match."
-               else if revision main != revision default then
-                 "- Default derivations differ; embedded revision metadata also differs. This does not establish whether service configuration changed."
-               else "- Default derivations differ with equal embedded revision metadata.")
-            ];
-            checks =
-              assert check (defaultDrv != (toplevel optIn).drvPath)
-                "The Bandit Strata opt-in did not change the system derivation";
-              assert check (default.services.banditInference.backend == "llama-cpp"
-                && !default.services.strata.enable
-                && enabled default "llama-server"
-                && service default "strata" == null
-                && service default "strata-prepare" == null)
-                "Default Bandit must enable only llama-server";
-              assert check (optIn.services.strata.enable
-                && !optIn.systemd.services.llama-server.enable
-                && enabled optIn "strata"
-                && builtins.elem "multi-user.target" (service optIn "strata").wantedBy
-                && enabled optIn "strata-prepare"
-                && (service optIn "strata-prepare").wantedBy == [ ]
-                && (service optIn "strata-prepare").requiredBy == [ ])
-                "Opt-in Bandit must enable Strata at boot and keep preparation manual";
-              assert check (enabled staged "strata"
-                && !staged.systemd.services.llama-server.enable
-                && (service staged "strata").wantedBy == [ ]
-                && (service staged "strata").requiredBy == [ ]
-                && (service staged "strata-prepare").wantedBy == [ ]
-                && (service staged "strata-prepare").requiredBy == [ ])
-                "Staged Strata must install the service without starting inference or preparation at boot";
-              assert check (lib.hasInfix " --host 0.0.0.0 --port 8080 "
-                (service default "llama-server").serviceConfig.ExecStart
-                && optIn.services.strata.host == "100.86.31.113"
-                && optIn.services.strata.port == 8080
-                && builtins.elem 8080 default.networking.firewall.allowedTCPPorts
-                && default.networking.firewall.allowedTCPPorts == optIn.networking.firewall.allowedTCPPorts)
-                "Unexpected Bandit listener or TCP firewall settings";
-              assert check (serviceNames default == serviceNames optIn
-                && builtins.all (name: unitText default name == unitText optIn name) unrelatedUnits)
-                "Opt-in changes unrelated Bandit systemd services";
-              {
-                featureDefault = defaultDrv;
-                featureStrata = (toplevel optIn).drvPath;
-                stagedStrata = (toplevel staged).drvPath;
-              };
-            package = optIn.services.strata.package;
-            driverStubPath = "${lib.getLib feature.pkgs.cudaPackages_12_9.cuda_cudart}/lib/stubs";
-            defaultSystem = toplevel default;
-            strataSystem = toplevel optIn;
-          }
-          NIX
-
-          args=(
-            --file "$BANDIT_WORK/bandit.nix"
-            --argstr mainRef "git+file://$GITHUB_WORKSPACE/main?rev=$main_sha&shallow=1"
-            --argstr featureRef "git+file://$GITHUB_WORKSPACE/feature?rev=$feature_sha&shallow=1"
-            --no-update-lock-file --no-write-lock-file
-          )
-          run_nix() {
-            bash .github/scripts/nix-github.sh run "$@"
-          }
-          package=$(run_nix build "${args[@]}" --no-link --print-out-paths package)
-          test -x "$package/bin/strata"
-          test -x "$package/bin/strata-python"
-          printf '%s\n' "$package" > "$BANDIT_WORK/outputs"
-          printf 'package_built=true\n' >> "$GITHUB_OUTPUT"
-          printf 'Strata package: %s\n' "$package" >> "$GITHUB_STEP_SUMMARY"
-
-          driver_stub=$(run_nix eval "${args[@]}" --option allow-import-from-derivation false --raw driverStubPath)
-          # Like the package install check, use only the CUDA loader stub for
-          # this offline probe; --build-info returns before CUDA initialization.
-          LD_LIBRARY_PATH="$driver_stub" "$package/bin/strata" --build-info
-          LD_LIBRARY_PATH="$driver_stub" "$package/bin/strata-python" -B - "$package/bin/strata" <<'PY'
-          import sys
-          sys.path.insert(0, "pkgs/strata")
-          import launch
-
-          launch.probe_engine(sys.argv[1])
-          PY
-          "$package/bin/strata-python" -B pkgs/strata/tests/launcher.py -v
-
-          run_nix eval "${args[@]}" --option allow-import-from-derivation false --json checks
-          if comparison=$(run_nix eval "${args[@]}" --option allow-import-from-derivation false --raw comparison); then
-            printf '%s\n' "$comparison"
-          else
-            echo '::warning::Could not evaluate the main Bandit baseline. Proceeding with the feature builds.'
-            comparison='- Main-to-feature default derivation comparison unavailable.'
+          matrix_path="$(
+            bash .github/scripts/nix-github.sh run build .#machine-build-matrix \
+              --no-eval-cache \
+              --no-link \
+              --no-write-lock-file \
+              --print-out-paths
+          )"
+          matrix="$(< "$matrix_path")"
+          if [ -z "$matrix" ]; then
+            echo '::error::The flake generated an empty machine build matrix' >&2
+            exit 1
           fi
-          {
-            printf '## Bandit default derivation comparison\n\n'
-            printf -- '- Main baseline: %s\n- Feature: %s\n' "$main_sha" "$feature_sha"
-            printf '%s\n' "$comparison"
-          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'Machine build matrix: %s\n' "$matrix"
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+          printf 'matrix_path=%s\n' "$matrix_path" >> "$GITHUB_OUTPUT"
+      - name: Add locked jq to job PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The nested shell expands this command substitution.
+          # shellcheck disable=SC2016
+          bash .github/scripts/nix-github.sh run shell --no-write-lock-file --inputs-from . nixpkgs#jq \
+            -c sh -c 'dirname "$(command -v jq)"' >> "$GITHUB_PATH"
+      - name: Select affected machines
+        id: select-machines
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          FETCH_TOKEN: ${{ github.token }}
+          MATRIX_PATH: ${{ steps.build-matrix.outputs.matrix_path }}
+        run: |
+          set -euo pipefail
 
-          default_system=$(run_nix build "${args[@]}" --no-link --print-out-paths defaultSystem)
-          strata_system=$(run_nix build "${args[@]}" --no-link --print-out-paths strataSystem)
-          test -d "$default_system"
-          test -d "$strata_system"
-          printf '%s\n' "$default_system" "$strata_system" >> "$BANDIT_WORK/outputs"
+          mode="comparison"
+          reason="Exact previous-push and current revisions compared successfully"
+          selected_hosts=()
+          unchanged_hosts=()
+          summary_written=false
+
+          join_hosts() {
+            if (( $# == 0 )); then
+              printf '_none_'
+            else
+              printf "\`%s\`" "$1"
+              shift
+              if (( $# > 0 )); then
+                printf ", \`%s\`" "$@"
+              fi
+            fi
+          }
+
+          write_summary() {
+            {
+              printf '## Build cache host selection\n\n'
+              printf -- '- Mode: **%s**\n' "$mode"
+              printf -- '- Reason: %s\n' "$reason"
+              printf -- '- Selected: %s\n' "$(join_hosts "${selected_hosts[@]}")"
+              printf -- '- Unchanged: %s\n' "$(join_hosts "${unchanged_hosts[@]}")"
+            } >> "$GITHUB_STEP_SUMMARY"
+            summary_written=true
+          }
+
+          finish() {
+            local status=$?
+            if (( status != 0 )) && [[ "$summary_written" != true ]]; then
+              mode="validation failure"
+              reason="Current-revision host enumeration or derivation evaluation failed"
+              write_summary
+            fi
+            exit "$status"
+          }
+          trap finish EXIT
+
+          if [[ ! "$CURRENT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::github.sha is not a full lowercase Git SHA" >&2
+            exit 1
+          fi
+          checked_out_sha="$(git rev-parse HEAD)"
+          if [[ "$checked_out_sha" != "$CURRENT_SHA" ]]; then
+            echo "::error::Checked-out revision does not match github.sha" >&2
+            exit 1
+          fi
+
+          full_matrix="$(jq -c . "$MATRIX_PATH")"
+          mapfile -t current_hosts < <(jq -er ".include[].host" "$MATRIX_PATH")
+          if (( ${#current_hosts[@]} == 0 )); then
+            echo '::error::The flake generated no machine names to evaluate' >&2
+            exit 1
+          fi
+
+          declare -A current_drv_paths=()
+          current_ref="git+file://${GITHUB_WORKSPACE}?rev=${CURRENT_SHA}&shallow=1"
+          for host in "${current_hosts[@]}"; do
+            if [[ ! "$host" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]]; then
+              echo "::error::Unsafe machine name in build matrix: $host" >&2
+              exit 1
+            fi
+            if ! current_drv_paths["$host"]="$(
+              bash .github/scripts/nix-github.sh run eval --no-eval-cache --no-write-lock-file --raw \
+                "${current_ref}#nixosConfigurations.\"${host}\".config.system.build.toplevel.drvPath"
+            )"; then
+              echo "::error::Failed to evaluate current system derivation for $host" >&2
+              exit 1
+            fi
+          done
+
+          use_full_matrix() {
+            mode="full fleet safety fallback"
+            reason="$1"
+            selected_hosts=("${current_hosts[@]}")
+            unchanged_hosts=()
+            {
+              printf 'matrix=%s\n' "$full_matrix"
+              printf 'has_affected_hosts=true\n'
+              printf 'run_flake_check=true\n'
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::$reason"
+            write_summary
+          }
+
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            mode="manual full fleet"
+            reason="Manual dispatch always validates and builds the full current fleet"
+            selected_hosts=("${current_hosts[@]}")
+            {
+              printf 'matrix=%s\n' "$full_matrix"
+              printf 'has_affected_hosts=true\n'
+              printf 'run_flake_check=true\n'
+            } >> "$GITHUB_OUTPUT"
+            write_summary
+            exit 0
+          fi
+
+          if [[ "$EVENT_NAME" != push ]]; then
+            echo "::error::Unsupported event: $EVENT_NAME" >&2
+            exit 1
+          fi
+          if [[ ! "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            use_full_matrix "Push baseline is missing or is not a full lowercase Git SHA"
+            exit 0
+          fi
+          if [[ "$BEFORE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+            use_full_matrix "Push has no accessible previous revision"
+            exit 0
+          fi
+
+          if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            auth_header="$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w 0)"
+            if ! GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0=http.extraHeader \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth_header" \
+              git fetch --no-tags --depth=1 origin "$BEFORE_SHA"; then
+              unset auth_header
+              use_full_matrix "Could not fetch the exact previous-push revision"
+              exit 0
+            fi
+            unset auth_header
+          fi
+          if [[ "$(git rev-parse "${BEFORE_SHA}^{commit}" 2>/dev/null || true)" != "$BEFORE_SHA" ]]; then
+            use_full_matrix "Fetched push baseline did not resolve to the requested revision"
+            exit 0
+          fi
+          baseline_ref="git+file://${GITHUB_WORKSPACE}?rev=${BEFORE_SHA}&shallow=1"
+          declare -A baseline_drv_paths=()
+          old_evaluation_failed=false
+          for host in "${current_hosts[@]}"; do
+            if baseline_drv_paths["$host"]="$(
+              bash .github/scripts/nix-github.sh run eval --no-eval-cache --no-write-lock-file --raw \
+                "${baseline_ref}#nixosConfigurations.\"${host}\".config.system.build.toplevel.drvPath"
+            )"; then
+              continue
+            elif [[ $? == 75 ]]; then
+              echo "::error::Previous-push evaluation was rate limited for $host" >&2
+              mode="validation failure"
+              reason="GitHub rate limited previous-push host evaluation"
+              write_summary
+              exit 1
+            fi
+            old_evaluation_failed=true
+            break
+          done
+          if [[ "$old_evaluation_failed" == true ]]; then
+            use_full_matrix "Previous-push host evaluation failed or a current host was absent there"
+            exit 0
+          fi
+
+          for host in "${current_hosts[@]}"; do
+            if [[ "${current_drv_paths[$host]}" == "${baseline_drv_paths[$host]}" ]]; then
+              unchanged_hosts+=("$host")
+            else
+              selected_hosts+=("$host")
+            fi
+          done
+
+          selected_json="$(printf '%s\n' "${selected_hosts[@]}" | jq -Rsc "split(\"\n\") | map(select(length > 0))")"
+          affected_matrix="$(
+            jq -c --argjson selected "$selected_json" \
+              "{include: [.include[] | select(.host as \$host | \$selected | index(\$host))]}" \
+              "$MATRIX_PATH"
+          )"
           {
-            printf '\n## Bandit closures\n\n'
-            printf -- '- Default closure: %s\n- Opt-in closure: %s\n' "$default_system" "$strata_system"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload completed build outputs to Attic
-        if: ${{ always() && !cancelled() && steps.build.outputs.package_built == 'true' }}
+            printf 'matrix=%s\n' "$affected_matrix"
+            printf 'run_flake_check=false\n'
+            if (( ${#selected_hosts[@]} == 0 )); then
+              printf 'has_affected_hosts=false\n'
+            else
+              printf 'has_affected_hosts=true\n'
+            fi
+          } >> "$GITHUB_OUTPUT"
+          write_summary
+      - name: Check flake
+        if: steps.select-machines.outputs.run_flake_check == 'true'
+        run: bash .github/scripts/nix-github.sh run flake check --no-eval-cache --no-build --no-write-lock-file --show-trace
+      - name: Remove temporary Nix cache
+        if: ${{ always() }}
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/nix-cache-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-validate"
+
+  build-and-cache:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && needs.validate.outputs.has_affected_hosts == 'true'
+    name: Build and cache ${{ matrix.host }}
+    runs-on: [self-hosted, nixos, nix-nightly]
+    # Battlestation may need to build its CachyOS ThinLTO kernel and matching
+    # ZFS module from source when the private cache is cold.
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.validate.outputs.build_matrix) }}
+    env:
+      NIX_CONFIG: |
+        access-tokens = github.com=${{ secrets.NIX_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Prepare isolated Nix cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix_cache_dir="$RUNNER_TEMP/nix-cache-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.host }}"
+          install -d -m 0700 "$nix_cache_dir"
+          printf 'XDG_CACHE_HOME=%s\n' "$nix_cache_dir" >> "$GITHUB_ENV"
+      - name: Verify Nix GitHub credential
+        shell: bash
+        env:
+          NIX_GITHUB_TOKEN: ${{ secrets.NIX_GITHUB_TOKEN }}
+        run: bash .github/scripts/nix-github.sh verify
+      - name: Add locked Attic client to job PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The nested shell expands this command substitution.
+          # shellcheck disable=SC2016
+          bash .github/scripts/nix-github.sh run shell --no-write-lock-file --inputs-from . nixpkgs#attic-client \
+            -c sh -c 'dirname "$(command -v attic)"' >> "$GITHUB_PATH"
+      - name: Log in to the Attic build cache
         shell: bash
         env:
           ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$ATTIC_TOKEN"
-          export XDG_CONFIG_HOME="$BANDIT_WORK/attic"
-          attic login basn https://attic.basn.se/ "$ATTIC_TOKEN"
-          unset ATTIC_TOKEN
-          mapfile -t outputs < "$BANDIT_WORK/outputs"
-          test "${#outputs[@]}" -eq 1 || test "${#outputs[@]}" -eq 3
-          attic push nixos "${outputs[@]}"
-      - name: Remove temporary state
+          if [ -z "${ATTIC_TOKEN:-}" ]; then
+            echo '::error::Missing required GitHub Actions secret: ATTIC_TOKEN' >&2
+            exit 1
+          fi
+          attic_config_dir="$RUNNER_TEMP/attic-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.host }}"
+          install -d -m 0700 "$attic_config_dir"
+          # Keep the effective Nix configuration the same as in the verification step.
+          printf 'ATTIC_CONFIG_HOME=%s\n' "$attic_config_dir" >> "$GITHUB_ENV"
+          XDG_CONFIG_HOME="$attic_config_dir" \
+            attic login basn https://attic.basn.se/ "$ATTIC_TOKEN"
+      - name: Build and cache NixOS system closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(
+            bash .github/scripts/nix-github.sh run build \
+              ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel" \
+              --no-eval-cache \
+              --no-link \
+              --no-write-lock-file \
+              --print-out-paths
+          )"
+          if [ -z "$output" ]; then
+            echo '::error::Nix did not return a system output path' >&2
+            exit 1
+          fi
+          XDG_CONFIG_HOME="$ATTIC_CONFIG_HOME" attic push nixos "$output"
+      - name: Remove temporary credentials and Nix cache
         if: ${{ always() }}
         shell: bash
-        run: rm -rf -- "$RUNNER_TEMP/bandit-strata-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        run: |
+          rm -rf -- \
+            "$RUNNER_TEMP/attic-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.host }}" \
+            "$RUNNER_TEMP/nix-cache-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.host }}"
