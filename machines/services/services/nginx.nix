@@ -155,13 +155,13 @@ in
           proxyPass = "https://localhost:9443";
           proxyWebsockets = true;
         };
+        # Authentik sets CORS headers; a second origin header breaks browser OIDC login.
         extraConfig = ''
           proxy_buffer_size 16k;
           proxy_buffers 4 32k;
           proxy_busy_buffers_size 64k;
           fastcgi_buffers 16 16k;
           fastcgi_buffer_size 32k;
-          add_header Access-Control-Allow-Origin "*";
         '';
       };
       "rt.basn.se" = authentikConfig // {
