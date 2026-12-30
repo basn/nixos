@@ -10,14 +10,30 @@ let
   # https://github.com/NixOS/nixpkgs/pull/563493
   mcpNixos = inputs.mcp-nixos.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
-  # pytest 9.2 treats the test proxy's empty __dict__ as the source of the
-  # original binding and tries to delete the forwarded attribute on teardown.
-  # Remove once the pinned ha-mcp test proxy works with the pinned pytest.
+  pytest = pkgs.python3Packages.pytest;
+  pytest911 = inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.python3Packages.pytest;
+
+  # pytest 9.2.0 restores instance attributes from __dict__, breaking teardown
+  # for the proxies and MagicMocks in ha-mcp's tests. Use the locked 9.1.1
+  # monkeypatch module only during this package's checks. Remove once ha-mcp
+  # passes its suite with the pinned pytest unmodified.
   haMcp = pkgs.ha-mcp.overrideAttrs (old: {
-    postPatch = (old.postPatch or "") + ''
-      substituteInPlace tests/src/unit/_component_ws_api.py \
-        --replace-fail 'class _CommandSurface:' $'class _CommandSurface:\n    __slots__ = ()\n'
-    '';
+    preCheck =
+      (old.preCheck or "")
+      + lib.optionalString (pytest.version == "9.2.0") ''
+        pytestCompatDir=$(mktemp -d)
+        cp -R ${pytest}/${pkgs.python3.sitePackages}/_pytest "$pytestCompatDir/"
+        chmod u+w "$pytestCompatDir/_pytest/monkeypatch.py"
+        tar -xOf ${pytest911.src} pytest-9.1.1/src/_pytest/monkeypatch.py \
+          > "$pytestCompatDir/_pytest/monkeypatch.py"
+        originalPythonPath="''${PYTHONPATH-}"
+        export PYTHONPATH="$pytestCompatDir''${PYTHONPATH:+:$PYTHONPATH}"
+      '';
+    postCheck =
+      lib.optionalString (pytest.version == "9.2.0") ''
+        export PYTHONPATH="$originalPythonPath"
+      ''
+      + (old.postCheck or "");
   });
 
   opencodeConfig =
