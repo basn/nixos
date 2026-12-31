@@ -28,9 +28,9 @@ The repository no longer configures Jellyfin on Bandit. Its state under
   Nginx. TypeType Go 1.24.1 was verified on Bandit generation 98 on 2026-12-21;
   see the [upgrade record and recovery guidance](../../docs/typetype.md).
 - Automation: ESPHome Device Builder and the host chassis-fan service.
-- Local inference: CUDA-backed `llama-server` serves Gemma 4 12B IT Q8_0
-  (`unsloth/gemma-4-12b-it-GGUF`, `gemma-4-12b-it-Q8_0.gguf`)
-  as `gemma-4-12b-local` on TCP/8080.
+- Default local inference: [Strata](strata.md) serves Qwen4-35B-A3B Compact
+  with MTP, a 32,768-token window, and one slot on NetBird TCP/8080. The
+  `llama-cpp` backend remains available for rollback to Gemma 4 12B IT Q8_0.
 
 The [Plex package override](services/plex.nix) uses the official Debian amd64
 artifact for Plex Media Server `1.43.6.11212-fa660d0cd`. On 2026-12-22, Plex's
@@ -85,28 +85,22 @@ only after verifying the peer's identity. No firewall rule is managed here.
 
 ## Local inference networking
 
-`llama-server` listens on `0.0.0.0:8080`, and the host firewall permits
-TCP/8080 on all interfaces. This deliberately makes the OpenAI-compatible API
-available on Bandit's LAN and `wt0` addresses; there is no per-peer firewall
-restriction in this repository. The surrounding perimeter firewall and the
-user-managed NetBird policy are the access boundary.
+Use `http://bandit.netbird.basn.se:8080/v1` from an authorized NetBird peer
+and discover the model ID through `/v1/models`. Strata binds only to Bandit's
+`wt0` IPv4 address. See [Strata rollout, measurements, and rollback](strata.md).
+
+With the `llama-cpp` rollback selected, `llama-server` instead listens on
+`0.0.0.0:8080`, with the existing host firewall rule for TCP/8080. Its
+OpenAI-compatible API is available on Bandit's LAN and `wt0` addresses; the
+perimeter firewall and user-managed NetBird policy are the access boundary.
 
 qBittorrent remains available through the existing `rt.basn.se` Nginx route,
 which connects directly to its VPN namespace. It has no host port mapping on
-TCP/8080 because that would intercept traffic before `llama-server`.
+TCP/8080 because that would intercept traffic before inference.
 
-Clients using `http://bandit.netbird.basn.se:8080/v1` need that hostname to
-resolve to Bandit's NetBird address and working NetBird connectivity.
-NetBird configuration is not managed here. Hermes's declared routes, including
-Jared, use OpenAI Codex instead; this local server remains available unchanged.
-
-After deploying the model switch, remaining local clients must change their
-model name from `qwen3.5-9b-local` to `gemma-4-12b-local`; the API URL is unchanged.
-
-The server keeps `--ctx-size 131072 --parallel 2`. llama.cpp divides that
-server context across the two slots, yielding 65,536 tokens per concurrent
-slot. That is the configured serving allocation, not the model's training
-context or a hardware limit. `--no-mmproj` keeps this endpoint text-only.
+The rollback model ID is `gemma-4-12b-local`. Its text-only configuration
+keeps `--ctx-size 131072 --parallel 2`, yielding 65,536 tokens per concurrent
+slot. Hermes routes, including Jared, are unchanged.
 
 Host-specific service definitions live in `services/`; SOPS declarations are
 in `sops.nix`. Keep storage and service changes local to this directory.
@@ -120,8 +114,9 @@ document trusted direct UI access, existing native API endpoints, and rollback.
 
 ## NVIDIA driver before/after benchmark
 
-Run both passes **on Bandit** against the existing `llama-server.service` at
-`http://127.0.0.1:8080`, with `gemma-4-12b-local` already resident. About
+With the `llama-cpp` backend selected, run both passes **on Bandit** against
+`llama-server.service` at `http://127.0.0.1:8080`, with
+`gemma-4-12b-local` already resident. About
 2,160 MiB of free VRAM was observed with the model loaded; check the current
 headroom. Use the live API for all inference. A second model process (including
 `llama-bench` or `llama-cli` with the GGUF) would consume that headroom.
