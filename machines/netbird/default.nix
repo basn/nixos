@@ -89,6 +89,8 @@
     netbird.enable = lib.mkForce false;
   };
   systemd.services.netbird-management = {
+    # Space out retries when the OIDC discovery endpoint is temporarily unavailable.
+    serviceConfig.RestartSec = "30s";
     unitConfig.ConditionPathExists = [
       "/run/secrets/datastore"
       "/run/secrets/idp"

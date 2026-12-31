@@ -42,9 +42,11 @@ The Muxarr public ingress and manual Authentik prerequisites are documented in
 [`../../docs/muxarr.md`](../../docs/muxarr.md).
 Sonarr and Radarr's strict ingress and existing per-app Authentik groups are
 documented in [the ingress runbook](../../docs/sonarr-radarr.md).
-Services keeps the Jellyfin vhost alongside gated native Silo ingress and an
-Authentik OIDC application limited to direct `friends` members. See the
+Services proxies gated native Silo ingress at `silo.basn.se`, with an Authentik
+OIDC application limited to direct `friends` members. See the
 [Silo rollout, public gate and recovery checks](../../docs/silo.md).
+The repository no longer configures a vhost for `jellyfin.basn.se`; see the
+[retirement verification and rollback notes](../../docs/silo.md#jellyfin-retirement).
 TypeType's public TLS and Authentik ingress remains here and relays to Bandit.
 During the [2026-12-21 TypeType upgrade](../../docs/typetype.md#2026-12-21-upgrade--typetype-go-1241),
 the Services relay returned HTTP 200 and public HTTPS returned an Authentik

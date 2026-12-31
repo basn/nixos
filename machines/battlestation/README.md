@@ -9,8 +9,9 @@ specialisation is retained in `specialisation.nix`; it is currently disabled.
 
 The pinned [CachyOS kernel package](https://github.com/xddxdd/nix-cachyos-kernel/issues/115)
 disables Rust for ThinLTO builds with `pahole` older than 1.33 to avoid BTF failures
-in Rust modules. The current kernel package uses `pahole` 1.32. CachyOS
-BORE/ThinLTO, x86-64-v3, BTF, and ZFS remain enabled.
+in Rust modules. The pinned CachyOS 7.4.0-5 kernel uses `pahole` 1.32.
+Battlestation pairs the BORE/ThinLTO x86-64-v3 variant with `zfs_cachyos` 2.4.5
+and keeps BTF enabled.
 
 `audio.nix` contains PipeWire and device rules, `desktop.nix` contains the
 Wayland desktop and greeter setup, `cachyos-proton.nix` provides the local
@@ -96,6 +97,65 @@ these declarative defaults.
 - Steam, Gamescope support, and 32-bit graphics; the VR specialisation remains
   available but disabled.
 
+## DP-1 gamma boost
+
+After activation, run `gamma-boost` from the Umbriel session or use these
+battlestation-only shortcuts:
+
+| Shortcut | Command | Effect |
+| --- | --- | --- |
+| Super+F9 | `gamma-boost normal` | Release gamma control and restore the original ramp |
+| Super+F10 | `gamma-boost dusk` | Mild boost (1.35) |
+| Super+F11 | `gamma-boost night` | Stronger boost (1.8) |
+| Super+F12 | `gamma-boost extreme` | Maximum boost (3.0) |
+| Super+G | `gamma-boost toggle` | Switch between normal and the last successful boost (initially dusk) |
+
+Use `gamma-boost set 1.8` for a custom value from 1.0 to 3.0 inclusive.
+`set 1.0` is equivalent to `normal`. Toggle remembers custom values too, for
+the current Wayland socket in the login runtime directory.
+
+The native Wayland gamma ramp affects everything shown on the 180 Hz Samsung
+Odyssey G5 on DP-1, including the desktop, games, and video. DP-2 is never
+selected. There are no Steam Launch Options or vkBasalt changes.
+
+Nothing controls the display until a boost is requested. Press Super+F9 or run
+`gamma-boost normal` for a manual reset; the boost also ends when its client
+exits or you leave the session. If the shortcut appears to do nothing, run the
+command in a terminal to see whether the compositor lacks gamma control, the
+DP-1 monitor is unavailable, or control was denied (for example, another
+client already owns it). If a boost drops after it was applied, check
+`journalctl -t gamma-boost` for a disconnect or revoked gamma control.
+
+## DP-1 vibrance boost
+
+After activation, run `vibrance-boost` with one of these commands from the
+Umbriel session, or use the matching battlestation-only shortcut:
+
+| Shortcut | Command | Effect |
+| --- | --- | --- |
+| Super+Shift+F9 | `vibrance-boost normal` | Remove the vibrance shader |
+| Super+Shift+F10 | `vibrance-boost natural` | Mild boost, up to 1.15× chroma |
+| Super+Shift+F11 | `vibrance-boost vivid` | Stronger boost, up to 1.35× chroma |
+| Super+Shift+F12 | `vibrance-boost extreme` | Maximum boost, up to 1.6× chroma |
+| Super+Shift+G | `vibrance-boost toggle` | Switch between normal and the last successful boost (initially natural) |
+
+Vibrance is off by default. It runs independently of gamma boost and targets
+only DP-1 when the configured Samsung Odyssey G5 is connected. The shader adds
+chroma to muted colors, protects highly saturated colors, and preserves neutral
+grays and alpha. Umbriel's selection is transient; the last successful preset is
+remembered per Umbriel socket in the login runtime directory.
+
+While enabled, the shader adds a fullscreen composition pass and disables
+direct scanout on DP-1. Use `vibrance-boost normal` to remove that pass. Umbriel
+excludes screen shaders from screencopy and image-copy captures by default
+(`effects.in_capture = false`); capturing DP-1 with the shader visible can
+require an extra composition. Recordings, replays, and screen shares may look
+different from the physical display depending on the capture path.
+
+The command leaves other DP-1 screen effects alone. If a shortcut appears to do
+nothing, run its command in a terminal to see errors and use `umbriel effects`
+to inspect the selected preset and shader state.
+
 ## Raw HID access
 
 [`hid.nix`](hid.nix) grants the active local seat user access to `hidraw`
@@ -114,7 +174,7 @@ overlay in [`default.nix`](default.nix) disables only `panfrost-virtio` in the
 32-bit Mesa used by graphics and Steam. AMD and Intel virtio support, the
 rest of 32-bit graphics, and x86_64 Mesa keep their existing settings.
 
-The pinned `nixpkgs-unstable-small` revision `728ba4f035f2` applies
+The pinned `nixpkgs-unstable-small` revision `b81e9f8b143b` applies
 [upstream fix `e47f53b9`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/e47f53b945d1e9e1fe1d1ed617835c9d7aa0d470).
 The overlay stays in place until battlestation's `pkgs.pkgsi686Linux.mesa`
 builds with Panfrost virtio enabled and the overlay removed.

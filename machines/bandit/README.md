@@ -3,9 +3,9 @@
 Flake output: `bandit`.
 
 Bandit is the storage, media, and automation host. It uses ZFS and runs Plex,
-Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN confinement, Unpackerr,
-Immich, PinePods, Attic, rclone, and Nginx. Native Silo runs alongside Jellyfin;
-see the [rollout record and recovery runbook](../../docs/silo.md).
+native Silo, Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN
+confinement, Unpackerr, Immich, PinePods, Attic, rclone, and Nginx.
+See the [Silo rollout record and recovery runbook](../../docs/silo.md).
 Silo declares individual read-only binds for `movies`,
 `movies4k`, `tvshows`, `swemovies`, and `anime` from both local ZFS and Telia,
 and ties Silo's lifecycle to the existing `rclone.service`. After one-time
@@ -13,9 +13,13 @@ and ties Silo's lifecycle to the existing `rclone.service`. After one-time
 Silo resumes public service automatically once it passes local readiness
 checks. Set a persistent hold before private media, auth, or restore work.
 
+The repository no longer configures Jellyfin on Bandit. Its state under
+`/data2/files/jellyfin` is retained; see the
+[retirement verification and rollback notes](../../docs/silo.md#jellyfin-retirement).
+
 ## Configured services
 
-- Media and automation: Plex, Jellyfin, Silo, Sonarr, Radarr, Prowlarr, Muxarr,
+- Media and automation: Plex, Silo, Sonarr, Radarr, Prowlarr, Muxarr,
   Unpackerr, and qBittorrent in a WireGuard-constrained network namespace.
   Unpackerr uses the upstream NixOS module with a host-specific systemd
   sandbox and SOPS environment file configured in
@@ -124,7 +128,7 @@ headroom. Use the live API for all inference. A second model process (including
 `llama-bench` or `llama-cli` with the GGUF) would consume that headroom.
 
 Use the same quiet window for both passes: no other inference clients, Plex or
-Jellyfin transcodes, Immich GPU jobs, or overlapping auto-upgrade. Wait until
+Silo transcodes, Immich GPU jobs, or overlapping auto-upgrade. Wait until
 the server is ready and the chassis temperatures settle to similar starting
 conditions. Keep the booted kernel, llama.cpp build and CUDA toolkit, GGUF bytes,
 GPU UUID, workload, server launch options (including context, parallelism and
