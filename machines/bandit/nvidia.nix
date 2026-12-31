@@ -48,10 +48,13 @@ in
     ];
     services.strata = {
       enable = useStrata;
-      # Bandit's verified wt0 address. An address change requires updating this bind.
-      host = "100.86.31.113";
+      # Bandit's LAN address and Battlestation's source address are DHCP-assigned.
+      host = "192.168.180.10";
       port = 8080;
-      allowedAddresses = [ "100.64.0.0/10" ];
+      allowedAddresses = [
+        "192.168.180.10/32"
+        "192.168.195.20/32"
+      ];
       model = "compact";
       context = 32768;
       parallel = 1;
@@ -66,16 +69,12 @@ in
       memorySwapMax = "0";
     };
     systemd.services.strata = lib.mkIf useStrata {
-      environment.STRATA_ALLOWED_HOSTS = "bandit.netbird.basn.se";
-      wants = [ "netbird.service" ];
-      after = [
-        "netbird.service"
-        "llama-server.service"
-      ];
+      after = [ "llama-server.service" ];
       conflicts = [ "llama-server.service" ];
-      # netbird.service can be active before wt0 has its assigned address.
+      # The DHCP address can arrive after network-online.target.
       preStart = ''
-        while [ -z "$(${pkgs.iproute2}/bin/ip -4 -o addr show dev wt0 to "${config.services.strata.host}/32" 2>/dev/null)" ]; do
+        until ${pkgs.iproute2}/bin/ip -4 -o addr show to "${config.services.strata.host}/32" |
+          ${pkgs.gawk}/bin/awk '$2 !~ /^wt0(@|$)/ { found = 1 } END { exit !found }'; do
           ${pkgs.coreutils}/bin/sleep 2
         done
       '';

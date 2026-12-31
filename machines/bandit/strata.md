@@ -44,24 +44,42 @@ cgroup cap without a cgroup OOM or service swap in the recorded run; about
 3.1 GiB of VRAM was free when the engine reported ready.
 
 The trial used a transient unit, a loopback listener and a temporary 6 GiB
-ZFS ARC cap, which was restored afterward. It did not validate the production
-NetBird listener, a cold boot, or behavior under routine media and storage
-load at Bandit's normal ARC settings. The default configuration does not
-change the ARC cap. DFlash2, higher context, and Hermes routing are outside
-the production profile.
+ZFS ARC cap, which was restored afterward. The production configuration
+now declares the same cap persistently. The trial did not validate the
+production LAN listener, a cold boot, or behavior under routine media and
+storage load. DFlash2, higher context, and Hermes routing are outside the
+production profile.
+
+## ZFS ARC limit
+
+Bandit's [`boot.extraModprobeConfig`](configuration.nix) sets
+`zfs_arc_max=6442450944` (6 GiB) when ZFS loads at boot, regardless of the
+selected inference backend. Switching generations does not reconfigure a
+ZFS module that is already loaded. To apply the same cap immediately without
+a reboot, run the following on Bandit during the authorized rollout:
+
+```sh
+printf '%s\n' 6442450944 | sudo tee /sys/module/zfs/parameters/zfs_arc_max
+cat /sys/module/zfs/parameters/zfs_arc_max
+awk '$1 == "c_max" || $1 == "size" { print $1, $3 }' /proc/spl/kstat/zfs/arcstats
+```
+
+Verify the parameter and `c_max` both report `6442450944`. ARC `size` can
+take time to shrink after the cap is lowered.
 
 ## Network and admission
 
-The Strata API listens on Bandit's NetBird address `100.86.31.113:8080`.
-Use `http://bandit.netbird.basn.se:8080/v1` from an authorized peer; the
-systemd IP allowlist permits `100.64.0.0/10`. The API is plain HTTP and has
-no application authentication here. NetBird policy is the peer access
-boundary. Keep the hostname pointed at the `wt0` address and update the
-configured bind if it changes. The service waits up to three minutes per
-start attempt for the configured address on `wt0` after `netbird.service`
-starts. Strata explicitly accepts `bandit.netbird.basn.se` as a Host header.
-Expect no listener on the LAN or loopback for Strata, even though Bandit's
-host firewall permits TCP/8080 for the Gemma rollback backend.
+Use `http://192.168.180.10:8080/v1`. Strata binds to Bandit's LAN address
+only. The systemd IP allowlist permits exactly Bandit (`192.168.180.10/32`)
+and Battlestation (`192.168.195.20/32`). The API is plaintext HTTP with no
+application authentication.
+
+Both addresses are reserved through UniFi DHCP. If either assignment changes,
+update the bind or allowlist and the documented client endpoint as applicable.
+The service waits up to three minutes per start attempt for Bandit's exact
+address on a local interface other than `wt0` (`enp6s0` when verified). There
+is no Strata listener on NetBird or loopback. The existing firewall is
+unchanged.
 
 ## Validate and obtain the exact closure
 
@@ -122,10 +140,11 @@ other GPU jobs.
 3. With inference start approved, run `sudo systemctl start strata.service`.
    Check that `strata.service` is active and `llama-server.service` is inactive,
    then check `systemctl --failed`, the
-   Strata journal, and `ss -ltn 'sport = :8080'`. From an authorized NetBird
-   peer, check `/health`, `/v1/models`, and a small `/v1/chat/completions`
-   request. Check that TCP/8080 is unreachable from an unauthorized peer and
-   via the LAN. Inspect service memory, OOM events, host memory pressure,
+   Strata journal, and `ss -ltn 'sport = :8080'`. From Battlestation and Bandit,
+   check `/health`, `/v1/models`, and a small `/v1/chat/completions` request.
+   Verify that other source IPs cannot reach the Strata listener and that
+   nothing is listening on NetBird or loopback TCP/8080. Inspect service
+   memory, OOM events, host memory pressure,
    NVIDIA utilization/VRAM, and kernel GPU errors during the trial.
 4. Run the [inference benchmark and API checks](benchmarks/README.md) in the
    approved window. Record the exact generation, model, and draft mode and

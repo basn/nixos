@@ -80,14 +80,15 @@ python3 -B "$bench" run --profile gemma --gpu "$GPU" \
   --identity "$HOME/gemma-identity.json" --out "$HOME/bandit-gemma"
 ```
 
-The Strata service is bound to Bandit's NetBird address in the declared
-configuration. Use that numeric address when running locally; the runner
-checks it is assigned to Bandit's `wt0` before connecting. It permits numeric
-loopback as well and uses direct HTTP without proxy settings or redirects.
+Strata listens on Bandit's reserved DHCP LAN address. Run the benchmark on
+Bandit; for `192.168.180.10`, the runner requires that exact address on a local
+interface other than `wt0` before connecting. It also permits numeric loopback
+for local trials. It uses direct plaintext HTTP without proxy settings or
+redirects. See the [LAN allowlist and DHCP requirements](../strata.md#network-and-admission).
 Set `MODEL` to the exact advertised model ID from `/v1/models`.
 
 ```sh
-base=http://100.86.31.113:8080/v1
+base=http://192.168.180.10:8080/v1
 python3 -B "$bench" run --profile compact-mtp --url "$base" --model "$MODEL" \
   --gpu "$GPU" --identity "$HOME/compact-mtp-identity.json" --out "$HOME/bandit-mtp"
 # In the separate, approved DFlash2 window, after verifying the effective draft:

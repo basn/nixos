@@ -123,18 +123,24 @@ class WireTests(unittest.TestCase):
     def test_reject_remote_url_and_credentials(self):
         for url in ("http://example.test:8080/v1", "http://127.0.0.1:8080/v1?x=y",
                     "http://user:pass@127.0.0.1:8080/v1", "http://localhost:8080/v1",
-                    "https://127.0.0.1:8080/v1"):
+                    "https://127.0.0.1:8080/v1", "http://100.86.31.113:8080/v1",
+                    "http://192.168.180.11:8080/v1", "http://192.168.195.20:8080/v1"):
             with self.subTest(url=url), self.assertRaises(CheckError):
                 Endpoint(url, MODEL, None, REASONING, None, 10)
         self.assertEqual(Endpoint("http://[::1]:8080/v1", MODEL, None, REASONING, None, 10).host,
                          "::1")
-        endpoint = Endpoint("http://100.86.31.113:8080/v1", MODEL, None, REASONING, None, 10)
+    def test_bandit_lan_address_must_be_assigned_locally(self):
+        endpoint = Endpoint("http://192.168.180.10:8080/v1", MODEL, None, REASONING, None, 10)
         with patch("openai_wire.subprocess.run") as command:
-            command.return_value.stdout = b'[{"ifname":"wt0","addr_info":[{"local":"100.86.31.113"}]}]'
+            command.return_value.stdout = b'[{"ifname":"enp6s0","addr_info":[{"local":"192.168.180.10"}]}]'
             endpoint.check_local()
-            command.return_value.stdout = b'[{"ifname":"wt0","addr_info":[{"local":"100.86.31.115"}]}]'
-            with self.assertRaisesRegex(CheckError, "not local"):
-                endpoint.check_local()
+            command.assert_called_once_with(["ip", "-j", "-4", "address", "show", "to", "192.168.180.10/32"],
+                                            capture_output=True, check=True, timeout=3)
+            for addresses in (b'[]', b'[{"ifname":"wt0","addr_info":[{"local":"192.168.180.10"}]}]',
+                              b'[{"ifname":"enp6s0","addr_info":[{"local":"192.168.180.11"}]}]'):
+                command.return_value.stdout = addresses
+                with self.subTest(addresses=addresses), self.assertRaisesRegex(CheckError, "not local"):
+                    endpoint.check_local()
 
 
 class ModelStub:

@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 
-NETBIRD = ipaddress.ip_network("100.64.0.0/10")
+BANDIT_LAN = ipaddress.ip_address("192.168.180.10")
 
 
 class CheckError(Exception):
@@ -186,10 +186,10 @@ class Endpoint:
             self.port = parsed.port
         except ValueError as error:
             raise CheckError("URL must use a numeric local address and explicit port") from error
-        local = address.is_loopback or address in NETBIRD
+        local = address.is_loopback or address == BANDIT_LAN
         require(parsed.scheme == "http" and local and self.port and parsed.path.rstrip("/") == "/v1"
                 and not (parsed.username or parsed.password or parsed.query or parsed.fragment),
-                "URL must be HTTP on loopback or Bandit's own NetBird IP, with /v1 and no credentials")
+                "URL must be HTTP on loopback or Bandit's LAN IP, with /v1 and no credentials")
         self.host = parsed.hostname
         self.address = address
         self.model = model
@@ -202,15 +202,15 @@ class Endpoint:
         if self.address.is_loopback:
             return
         try:
-            response = subprocess.run(["ip", "-j", "address", "show", "dev", "wt0"],
+            response = subprocess.run(["ip", "-j", "-4", "address", "show", "to", f"{BANDIT_LAN}/32"],
                                       capture_output=True, check=True, timeout=3)
             addresses = strict_json(response.stdout)
             assigned = {address.get("local") for interface in addresses
-                        if interface.get("ifname") == "wt0"
+                        if interface.get("ifname") not in (None, "wt0")
                         for address in interface.get("addr_info", [])}
         except (OSError, subprocess.SubprocessError, AttributeError, TypeError) as error:
-            raise CheckError("cannot verify Bandit's local wt0 address") from error
-        require(str(self.address) in assigned, "target NetBird address is not local to wt0")
+            raise CheckError("cannot verify Bandit's local LAN address") from error
+        require(str(self.address) in assigned, "target LAN address is not local to a non-wt0 interface")
 
     @contextmanager
     def request(self, path, payload=None):
