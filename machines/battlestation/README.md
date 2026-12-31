@@ -126,6 +126,36 @@ DP-1 monitor is unavailable, or control was denied (for example, another
 client already owns it). If a boost drops after it was applied, check
 `journalctl -t gamma-boost` for a disconnect or revoked gamma control.
 
+## DP-1 vibrance boost
+
+After activation, run `vibrance-boost` with one of these commands from the
+Umbriel session, or use the matching battlestation-only shortcut:
+
+| Shortcut | Command | Effect |
+| --- | --- | --- |
+| Super+Shift+F9 | `vibrance-boost normal` | Remove the vibrance shader |
+| Super+Shift+F10 | `vibrance-boost natural` | Mild boost, up to 1.15× chroma |
+| Super+Shift+F11 | `vibrance-boost vivid` | Stronger boost, up to 1.35× chroma |
+| Super+Shift+F12 | `vibrance-boost extreme` | Maximum boost, up to 1.6× chroma |
+| Super+Shift+G | `vibrance-boost toggle` | Switch between normal and the last successful boost (initially natural) |
+
+Vibrance is off by default. It runs independently of gamma boost and targets
+only DP-1 when the configured Samsung Odyssey G5 is connected. The shader adds
+chroma to muted colors, protects highly saturated colors, and preserves neutral
+grays and alpha. Umbriel's selection is transient; the last successful preset is
+remembered per Umbriel socket in the login runtime directory.
+
+While enabled, the shader adds a fullscreen composition pass and disables
+direct scanout on DP-1. Use `vibrance-boost normal` to remove that pass. Umbriel
+excludes screen shaders from screencopy and image-copy captures by default
+(`effects.in_capture = false`); capturing DP-1 with the shader visible can
+require an extra composition. Recordings, replays, and screen shares may look
+different from the physical display depending on the capture path.
+
+The command leaves other DP-1 screen effects alone. If a shortcut appears to do
+nothing, run its command in a terminal to see errors and use `umbriel effects`
+to inspect the selected preset and shader state.
+
 ## Raw HID access
 
 [`hid.nix`](hid.nix) grants the active local seat user access to `hidraw`
