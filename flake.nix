@@ -21,7 +21,10 @@
       url = "github:feel-co/hjem";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
-    luciole.url = "github:noctalia-dev/luciole";
+    luciole = {
+      url = "github:noctalia-dev/luciole";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
     helium = {
       url = "github:amaanq/helium-flake";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
@@ -36,6 +39,7 @@
     };
     nix-cachyos-kernel = {
       url = "github:xddxdd/nix-cachyos-kernel";
+      inputs.nixpkgs.follows = "nixpkgs-unstable-small";
     };
     hermes-agent = {
       url = "github:NousResearch/hermes-agent";
@@ -43,6 +47,7 @@
     };
     mcp-nixos = {
       url = "github:utensils/mcp-nixos/v3.2.0";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
   };
   outputs =
