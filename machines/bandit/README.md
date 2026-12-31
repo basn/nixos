@@ -27,6 +27,8 @@ The repository no longer configures Jellyfin on Bandit. Its state under
 - Storage and applications: Attic, Immich, PinePods, rclone, ZFS scrubs, and
   Nginx. TypeType Go 1.24.1 was verified on Bandit generation 98 on 2026-12-21;
   see the [upgrade record and recovery guidance](../../docs/typetype.md).
+  Bandit caps ZFS ARC at 6 GiB on module load; see the
+  [runtime apply and verification instructions](strata.md#zfs-arc-limit).
 - Automation: ESPHome Device Builder and the host chassis-fan service.
 - Default local inference: [Strata](strata.md) serves Qwen4-35B-A3B Compact
   with MTP, a 32,768-token window, and one slot on LAN TCP/8080. The

@@ -44,11 +44,28 @@ cgroup cap without a cgroup OOM or service swap in the recorded run; about
 3.1 GiB of VRAM was free when the engine reported ready.
 
 The trial used a transient unit, a loopback listener and a temporary 6 GiB
-ZFS ARC cap, which was restored afterward. It did not validate the production
-LAN listener, a cold boot, or behavior under routine media and storage
-load at Bandit's normal ARC settings. The default configuration does not
-change the ARC cap. DFlash2, higher context, and Hermes routing are outside
-the production profile.
+ZFS ARC cap, which was restored afterward. The production configuration
+now declares the same cap persistently. The trial did not validate the
+production LAN listener, a cold boot, or behavior under routine media and
+storage load. DFlash2, higher context, and Hermes routing are outside the
+production profile.
+
+## ZFS ARC limit
+
+Bandit's [`boot.extraModprobeConfig`](configuration.nix) sets
+`zfs_arc_max=6442450944` (6 GiB) when ZFS loads at boot, regardless of the
+selected inference backend. Switching generations does not reconfigure a
+ZFS module that is already loaded. To apply the same cap immediately without
+a reboot, run the following on Bandit during the authorized rollout:
+
+```sh
+printf '%s\n' 6442450944 | sudo tee /sys/module/zfs/parameters/zfs_arc_max
+cat /sys/module/zfs/parameters/zfs_arc_max
+awk '$1 == "c_max" || $1 == "size" { print $1, $3 }' /proc/spl/kstat/zfs/arcstats
+```
+
+Verify the parameter and `c_max` both report `6442450944`. ARC `size` can
+take time to shrink after the cap is lowered.
 
 ## Network and admission
 
