@@ -1,8 +1,8 @@
-# Native Silo alongside Jellyfin (Bandit and Services)
+# Native Silo on Bandit and Services
 
-**Jellyfin is not being retired.** Its Bandit service, data paths and
-`jellyfin.basn.se` vhost remain unchanged. Silo uses its own native endpoint,
-`https://silo.basn.se`, and its own readiness gate.
+Silo uses the native endpoint `https://silo.basn.se` and its own readiness gate.
+The repository removes the standalone Jellyfin service and its public vhost;
+see [Jellyfin retirement](#jellyfin-retirement) for data retention and verification.
 
 ## Rollout record
 
@@ -11,9 +11,9 @@ verified stages were Bandit generation **88** (all ten media binds) and
 Services generation **599** (direct `friends` admission). Silo, rclone and
 Jellyfin were active on Bandit, and the Silo readiness file was present when
 checked. This records the state at inspection, not a guarantee of current
-readiness. The integration on `main` carries the staged Silo and Jellyfin
-configuration but retains `main`'s independent Attic migration/index changes
-and Redbot image. The staged generations are not the exact `main` closures.
+readiness. The integration on `main` at the time carried the staged Silo and
+Jellyfin configuration and retained `main`'s independent Attic migration/index
+changes and Redbot image. The staged generations are not the exact `main` closures.
 
 On 2026-12-09, Bandit generation **91** added automatic readiness to the
 verified generation **90** baseline, preserving the existing Sonarr and Radarr
@@ -44,6 +44,29 @@ independent of CI; both upgrade timers were inactive at the rollout inspection.
 Recheck timer and service state before any planned switch. Generations before
 automatic readiness use manual release. The rollout's timer state does not
 establish a future activation time.
+
+## Jellyfin retirement
+
+The Bandit configuration drops the standalone Jellyfin service, its
+`jellyfin-ffmpeg` package, and the service-managed firewall opening. Services
+drops the `jellyfin.basn.se` vhost, including `/socket`. Silo keeps its native
+ingress and explicitly sets `SILO_JELLYFIN_ENABLED=false`. The change leaves
+`/data2/files/jellyfin` (including `config`) in place and preserves shared
+media, the Plex user and group, and existing snapshots. Any data cleanup or
+external DNS change is a separate operation.
+
+After an authorized activation on both hosts, verify the expected generations,
+that `jellyfin.service` is no longer loaded and TCP/8096 is no longer listening
+on Bandit, and that Nginx on Services no longer has the Jellyfin vhost or its
+upstream. The old hostname must no longer serve Jellyfin, regardless of
+whether it still resolves. Check Plex and rclone on Bandit and verify Silo
+readiness, public ingress and playback for an enrolled instance.
+
+If Jellyfin needs to return, restore the matching pre-removal Bandit service
+and Services vhost together in an authorized configuration rollback, using
+the retained state. Verify the unit, HTTPS and playback only after that
+rollback. Check both host generations before any Silo rollback: pre-retirement
+generations can also bring back the standalone service or public proxy.
 
 ## What this revision declares
 
@@ -421,10 +444,9 @@ checker also logs the change between ready and waiting; use
 
 ## Private verification, release and recovery
 
-1. Retain the current, verified Bandit and Services generations and record
-   the active Jellyfin state path and route. Back up Jellyfin separately and
-   verify Authentik recovery. Check both upgrade timers/services for a racing
-   activation. Keep Jellyfin available throughout.
+1. Retain the current, verified Bandit and Services generations and verify
+   Silo and Authentik recovery. Check both upgrade timers/services for a
+   racing activation.
 2. Verify Intel graphics first: `lspci -nnk -s 00:02.0`, then on Bandit
    `readlink -e /dev/dri/by-path/pci-0000:00:02.0-render`. Expect Intel
    (`0x8086`), driver `i915` or `xe`, and an Intel DRM render character
@@ -472,19 +494,20 @@ checker also logs the change between ready and waiting; use
    playback/signup, native client auth, WebSockets, an authenticated byte-range
    seek, and a real QSV transcode. From a host other than Services, a direct
    request to Bandit with `Host: silo.basn.se` must be denied while ingress is
-   open. If a check fails, set the maintenance hold and keep Jellyfin live.
+   open. If a check fails, set the maintenance hold and verify Silo privately
+   before reopening ingress.
 
 Rollback: set the maintenance hold first. Before an authorized rollback to a
 generation with the legacy Nginx gate, stop `silo-readiness.service` and ensure
 `/run/silo/public-ready` is absent: the legacy configuration checks only that
 file. If authorized, stop `podman-silo` or restore the affected host's prior
 known-good generation. For an Authentik rollback, also follow the admission
-policy procedure above. Verify Jellyfin's original HTTPS endpoint and playback.
-DNS is a separate operator action. Do not delete, overwrite or roll back
-either application's data just to revert configuration. Take and test independent
-backups of `/config`, PostgreSQL and the encryption key; cache/scratch and
-prepared downloads have different recovery requirements. Close the gate
-before restores and re-run private setup-state/authorization checks.
+policy procedure above. Verify the expected Silo gate behavior, then re-run
+private setup-state and authorization checks before reopening ingress. Do
+not delete, overwrite or roll back application data just to revert
+configuration. Take and test independent backups of `/config`, PostgreSQL and
+the encryption key; cache/scratch and prepared downloads have different
+recovery requirements. Close the gate before restores.
 
 ## Offline validation
 

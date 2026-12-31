@@ -370,34 +370,6 @@ in
           proxyWebsockets = true;
         };
       };
-      "jellyfin.basn.se" = {
-        enableACME = true;
-        forceSSL = true;
-        locations."/" = {
-          proxyPass = "http://192.168.180.10:8096";
-          recommendedProxySettings = false;
-          extraConfig =
-            "proxy_set_header Host $host;"
-            + "proxy_set_header X-Real-IP $remote_addr;"
-            + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
-            + "proxy_set_header X-Forwarded-Protocol $scheme;"
-            + "proxy_set_header X-Forwarded-Host $http_host;"
-            + "proxy_buffering off;";
-        };
-        locations."/socket" = {
-          proxyPass = "http://192.168.180.10:8096";
-          recommendedProxySettings = false;
-          extraConfig =
-            "proxy_http_version 1.1;"
-            + "proxy_set_header Upgrade $http_upgrade;"
-            + "proxy_set_header Connection 'upgrade';"
-            + "proxy_set_header Host $host;"
-            + "proxy_set_header X-Real-IP $remote_addr;"
-            + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
-            + "proxy_set_header X-Forwarded-Protocol $scheme;"
-            + "proxy_set_header X-Forwarded-Host $http_host;";
-        };
-      };
       "silo.basn.se" = {
         enableACME = true;
         forceSSL = true;
