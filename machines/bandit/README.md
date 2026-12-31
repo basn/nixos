@@ -29,7 +29,7 @@ The repository no longer configures Jellyfin on Bandit. Its state under
   see the [upgrade record and recovery guidance](../../docs/typetype.md).
 - Automation: ESPHome Device Builder and the host chassis-fan service.
 - Default local inference: [Strata](strata.md) serves Qwen4-35B-A3B Compact
-  with MTP, a 32,768-token window, and one slot on NetBird TCP/8080. The
+  with MTP, a 32,768-token window, and one slot on LAN TCP/8080. The
   `llama-cpp` backend remains available for rollback to Gemma 4 12B IT Q8_0.
 
 The [Plex package override](services/plex.nix) uses the official Debian amd64
@@ -85,9 +85,11 @@ only after verifying the peer's identity. No firewall rule is managed here.
 
 ## Local inference networking
 
-Use `http://bandit.netbird.basn.se:8080/v1` from an authorized NetBird peer
-and discover the model ID through `/v1/models`. Strata binds only to Bandit's
-`wt0` IPv4 address. See [Strata rollout, measurements, and rollback](strata.md).
+Use `http://192.168.180.10:8080/v1` from Bandit or Battlestation
+(`192.168.195.20`) and discover the model ID through `/v1/models`. Strata
+binds only to Bandit's reserved DHCP LAN address and uses plaintext HTTP
+without application authentication. Keep both DHCP reservations in sync
+with the [Strata configuration](strata.md#network-and-admission).
 
 With the `llama-cpp` rollback selected, `llama-server` instead listens on
 `0.0.0.0:8080`, with the existing host firewall rule for TCP/8080. Its
