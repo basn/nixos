@@ -44,6 +44,11 @@ creation_rules:
       - age:
         - *basn
         - *server_nixossov
+  - path_regex: ^machines/cygate2/secrets/fluxer\.yaml$
+    key_groups:
+      - age:
+        - *basn
+        - *server_nixossov2
   - path_regex: ^secrets/zfs\.yaml$
     key_groups:
       - age:
