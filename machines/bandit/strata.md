@@ -70,12 +70,15 @@ take time to shrink after the cap is lowered.
 ## Network and admission
 
 Use `http://192.168.180.10:8080/v1`. Strata binds to Bandit's LAN address
-only. The systemd IP allowlist permits exactly Bandit (`192.168.180.10/32`)
-and Battlestation (`192.168.195.20/32`). The API is plaintext HTTP with no
-application authentication.
+only. The systemd IP allowlist permits exactly Bandit (`192.168.180.10/32`),
+Battlestation (`192.168.195.20/32`), and Silo (`10.93.0.9/32`) on its
+dedicated Podman bridge. The API is plaintext HTTP with no application
+authentication. See the [Silo chat provider setup](../../docs/silo.md#silo-chat-provider).
 
-Both addresses are reserved through UniFi DHCP. If either assignment changes,
-update the bind or allowlist and the documented client endpoint as applicable.
+Bandit's and Battlestation's addresses are reserved through UniFi DHCP. If
+either assignment changes, update the bind or allowlist and the documented
+client endpoint as applicable. Keep Silo's static Podman address and its
+allowlist entry in sync.
 The service waits up to three minutes per start attempt for Bandit's exact
 address on a local interface other than `wt0` (`enp6s0` when verified). There
 is no Strata listener on NetBird or loopback. The existing firewall is
@@ -142,9 +145,9 @@ other GPU jobs.
    then check `systemctl --failed`, the
    Strata journal, and `ss -ltn 'sport = :8080'`. From Battlestation and Bandit,
    check `/health`, `/v1/models`, and a small `/v1/chat/completions` request.
-   Verify that other source IPs cannot reach the Strata listener and that
-   nothing is listening on NetBird or loopback TCP/8080. Inspect service
-   memory, OOM events, host memory pressure,
+   Check a small chat request from Silo. Verify that other source IPs cannot
+   reach Strata and that nothing is listening on NetBird or loopback TCP/8080.
+   Inspect service memory, OOM events, host memory pressure,
    NVIDIA utilization/VRAM, and kernel GPU errors during the trial.
 4. Run the [inference benchmark and API checks](benchmarks/README.md) in the
    approved window. Record the exact generation, model, and draft mode and
