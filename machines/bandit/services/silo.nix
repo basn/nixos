@@ -94,7 +94,10 @@ in
         SILO_TRANSCODE_DIR = "/tmp/silo-transcode";
         SILO_DOWNLOAD_ARTIFACT_DIR = "/tmp/silo-download-artifacts";
       };
-      extraOptions = [ "--stop-timeout=120" ];
+      extraOptions = [
+        "--stop-timeout=120"
+        "--ip=10.93.0.9"
+      ];
     };
   };
 

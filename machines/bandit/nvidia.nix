@@ -54,6 +54,7 @@ in
       allowedAddresses = [
         "192.168.180.10/32"
         "192.168.195.20/32"
+        "10.93.0.9/32"
       ];
       model = "compact";
       context = 32768;

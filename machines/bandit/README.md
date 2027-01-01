@@ -87,11 +87,14 @@ only after verifying the peer's identity. No firewall rule is managed here.
 
 ## Local inference networking
 
-Use `http://192.168.180.10:8080/v1` from Bandit or Battlestation
-(`192.168.195.20`) and discover the model ID through `/v1/models`. Strata
-binds only to Bandit's reserved DHCP LAN address and uses plaintext HTTP
-without application authentication. Keep both DHCP reservations in sync
-with the [Strata configuration](strata.md#network-and-admission).
+Use `http://192.168.180.10:8080/v1` from Bandit, Battlestation
+(`192.168.195.20`), or the Silo container (`10.93.0.9`) and discover the model
+ID through `/v1/models`. Strata binds only to Bandit's reserved DHCP LAN
+address and uses plaintext HTTP without application authentication. Keep
+both DHCP reservations in sync with the
+[Strata configuration](strata.md#network-and-admission). For Silo, use the
+[custom OpenAI-compatible chat provider](../../docs/silo.md#silo-chat-provider)
+with a blank API key.
 
 With the `llama-cpp` rollback selected, `llama-server` instead listens on
 `0.0.0.0:8080`, with the existing host firewall rule for TCP/8080. Its
