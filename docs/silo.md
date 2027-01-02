@@ -73,7 +73,8 @@ generations can also bring back the standalone service or public proxy.
 - Bandit is configured to run one rootful Podman omnibus image (Silo,
   PostgreSQL 18 and Redis, with Meilisearch disabled). The only host mapping
   is native HTTP `127.0.0.1:8185 → 8080/tcp`, on its own isolated Podman bridge
-  `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
+  `10.93.0.0/24`, with Silo pinned to `10.93.0.9`. The temporary test instance
+  and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
 - [`silo.nix`](../machines/bandit/services/silo.nix) pins the official Silo
   **build-4115** by its **Linux/amd64 child manifest** alone:
@@ -153,6 +154,15 @@ generations can also bring back the standalone service or public proxy.
   upgrades. There is no Authentik forward-auth interceptor. No new Bandit
   firewall port is opened. Public DNS/ACME are prerequisites, not changes
   made by this revision.
+
+## Silo chat provider
+
+After the Bandit change is active, configure Silo's chat provider as
+**Custom OpenAI-compatible**. Set the base URL to
+`http://192.168.180.10:8080/v1`, leave the API key blank, and select the model
+ID returned by `/v1/models`. Verify with a small chat request from Silo.
+[Strata](../machines/bandit/strata.md#network-and-admission) accepts Silo's
+fixed bridge address; this does not add a public inference route.
 
 ## Credentials and Authentik
 

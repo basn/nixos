@@ -1,11 +1,11 @@
 # Fluxer on nixos-sov2
 
-`fluxer.basn.se` is staged on [Cygate2](../machines/cygate2/README.md).
-[The host configuration](../machines/cygate2/configuration.nix) sets all
-three `services.cygate2Fluxer` switches to `false`: `enable`, `media.enable`
-and `oidc.enable`. Start with just `enable`. It controls the mount declaration,
-container (including backups), and Fluxer Nginx vhost. The existing Kuma
-vhost is `cygate2.basn.se`.
+`fluxer.basn.se` is configured for web and chat on
+[Cygate2](../machines/cygate2/README.md).
+[The host configuration](../machines/cygate2/configuration.nix) sets
+`services.cygate2Fluxer.enable = true`, which declares the mount, container
+(including backups), and Fluxer Nginx vhost. `media.enable` and `oidc.enable`
+are both `false`. The existing Kuma vhost is `cygate2.basn.se`.
 
 [The service](../machines/cygate2/services/fluxer.nix) pins the upstream
 [all-in-one release 2026.1231.64307](https://github.com/fluxerapp/fluxer/releases/tag/fluxer-release%402026.1231.64307)
@@ -20,7 +20,7 @@ and replaces the incoming `X-Forwarded-For` with the peer address.
 1. Coordinate publishing the enable change with `nixos-upgrade.timer` and
    `nixos-upgrade.service`: this host can activate `main` overnight. Confirm a
    successful build of the intended revision for `nixosConfigurations.nixos-sov2`.
-2. Verify CPU, RAM and disk capacity against the [upstream requirements](https://docs.fluxer.com/operator/docker/).
+2. Verify CPU, RAM and disk capacity against the [upstream requirements](https://docs.fluxer.com/operator/requirements/).
    Allow for database and upload growth, backups and restore scratch space
    within the proposed 40 GiB quota, and room in the host's container storage
    for the image. `osdisk` also serves the host and its other services.

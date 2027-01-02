@@ -15,7 +15,7 @@
   ];
 
   services.cygate2Fluxer = {
-    enable = false;
+    enable = true;
     media.enable = false;
     oidc.enable = false;
   };

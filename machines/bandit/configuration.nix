@@ -33,6 +33,7 @@
     }
   ];
   boot = {
+    extraModprobeConfig = "options zfs zfs_arc_max=6442450944";
     kernelModules = [
       "kvm-intel"
       "r8169"
