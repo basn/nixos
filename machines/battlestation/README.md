@@ -37,11 +37,10 @@ system closure, so the host build and cache include them. Hjem generates
 battlestation's OpenCode config from the shared JSON with direct executable
 paths for these two servers. This avoids launching `nix run` when OpenCode
 connects. The NixOS MCP uses the same locked upstream `mcp-nixos` input as Hermes.
-The host package for `ha-mcp` 9.1.0 uses the locked pytest 9.1.1 `monkeypatch`
-module during its pytest 9.2.0 checks so teardown can restore attributes on
-test proxies and mocks. The existing test selection and runtime dependencies
-are unchanged. Remove the workaround once the package passes its suite with
-the pinned pytest unmodified.
+The locked nixpkgs package for `ha-mcp` 9.1.0 runs its unit tests with
+`pytest9_1CheckHook`, which uses pytest 9.1.1 to avoid a pytest 9.2.0 regression
+in monkeypatch teardown. Battlestation uses that package directly so `pytest`
+and its `_pytest` internals come from the same release.
 
 Home Assistant still gets `HOMEASSISTANT_URL` and `HOMEASSISTANT_TOKEN` from the
 existing SOPS environment. Use `oc --standalone` if the shared OpenCode server
