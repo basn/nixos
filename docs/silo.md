@@ -1,8 +1,8 @@
-# Native Silo alongside Jellyfin (Bandit and Services)
+# Native Silo on Bandit and Services
 
-**Jellyfin is not being retired.** Its Bandit service, data paths and
-`jellyfin.basn.se` vhost remain unchanged. Silo uses its own native endpoint,
-`https://silo.basn.se`, and its own readiness gate.
+Silo uses the native endpoint `https://silo.basn.se` and its own readiness gate.
+The repository removes the standalone Jellyfin service and its public vhost;
+see [Jellyfin retirement](#jellyfin-retirement) for data retention and verification.
 
 ## Rollout record
 
@@ -11,9 +11,9 @@ verified stages were Bandit generation **88** (all ten media binds) and
 Services generation **599** (direct `friends` admission). Silo, rclone and
 Jellyfin were active on Bandit, and the Silo readiness file was present when
 checked. This records the state at inspection, not a guarantee of current
-readiness. The integration on `main` carries the staged Silo and Jellyfin
-configuration but retains `main`'s independent Attic migration/index changes
-and Redbot image. The staged generations are not the exact `main` closures.
+readiness. The integration on `main` at the time carried the staged Silo and
+Jellyfin configuration and retained `main`'s independent Attic migration/index
+changes and Redbot image. The staged generations are not the exact `main` closures.
 
 On 2026-12-09, Bandit generation **91** added automatic readiness to the
 verified generation **90** baseline, preserving the existing Sonarr and Radarr
@@ -45,25 +45,46 @@ Recheck timer and service state before any planned switch. Generations before
 automatic readiness use manual release. The rollout's timer state does not
 establish a future activation time.
 
+## Jellyfin retirement
+
+The Bandit configuration drops the standalone Jellyfin service, its
+`jellyfin-ffmpeg` package, and the service-managed firewall opening. Services
+drops the `jellyfin.basn.se` vhost, including `/socket`. Silo keeps its native
+ingress and explicitly sets `SILO_JELLYFIN_ENABLED=false`. The change leaves
+`/data2/files/jellyfin` (including `config`) in place and preserves shared
+media, the Plex user and group, and existing snapshots. Any data cleanup or
+external DNS change is a separate operation.
+
+After an authorized activation on both hosts, verify the expected generations,
+that `jellyfin.service` is no longer loaded and TCP/8096 is no longer listening
+on Bandit, and that Nginx on Services no longer has the Jellyfin vhost or its
+upstream. The old hostname must no longer serve Jellyfin, regardless of
+whether it still resolves. Check Plex and rclone on Bandit and verify Silo
+readiness, public ingress and playback for an enrolled instance.
+
+If Jellyfin needs to return, restore the matching pre-removal Bandit service
+and Services vhost together in an authorized configuration rollback, using
+the retained state. Verify the unit, HTTPS and playback only after that
+rollback. Check both host generations before any Silo rollback: pre-retirement
+generations can also bring back the standalone service or public proxy.
+
 ## What this revision declares
 
-- Bandit runs one rootful Podman omnibus image (Silo, PostgreSQL 18 and Redis;
-  no Meilisearch). The only host mapping is native HTTP
-  `127.0.0.1:8185 → 8080/tcp`, on its own isolated Podman bridge
+- Bandit is configured to run one rootful Podman omnibus image (Silo,
+  PostgreSQL 18 and Redis, with Meilisearch disabled). The only host mapping
+  is native HTTP `127.0.0.1:8185 → 8080/tcp`, on its own isolated Podman bridge
   `10.93.0.0/24`. The temporary test instance and `8184` are untouched.
   Do not admit other containers to the bridge. Confirm no subnet overlap.
-- [`silo.nix`](../machines/bandit/services/silo.nix) pins the official GHCR
-  **build-3948 Linux/amd64 child manifest**
-  `sha256:7d764e0cfd58f7541495949ff4da070719f81f780274b0fc17095c6a5cfb6e40`.
-  The `build-3948` registry tag points to index
-  `sha256:02ca0dd7563686c459aff7d48ae3fd44a353cc4217781d0a3e75dbc058799fcd`.
+- [`silo.nix`](../machines/bandit/services/silo.nix) pins the official Silo
+  **build-4115** by its **Linux/amd64 child manifest** alone:
+  `sha256:3bd7d60611e2504e803159796a8d65de4cda838dc06dafc58f3233efef289f46`.
+  The GHCR `build-4115` registry tag points to index
+  `sha256:9a454573863d5a61c36b982cc0addb82ec6232d932d00dd68d6e2447a64e7e87`.
   The index, child manifest, and image configuration were verified by SHA-256.
   The configuration digest is
-  `sha256:a60e6d3c303b4a7cbddb0afaff6afc8db137e4306427569da394bc21af51fac4`;
-  it reports `linux/amd64`, `build-3948`, and revision
-  [`3d87145415c1829d2ec5f761f5305a36c74d3898`](https://github.com/Silo-Server/silo-server/tree/3d87145415c1829d2ec5f761f5305a36c74d3898).
-  The matching upstream [CI and Docker image workflow](https://github.com/Silo-Server/silo-server/actions/runs/52226850293)
-  passed.
+  `sha256:24ff6535a95a8468cae2a2475fab90d9bd1fd4faa95779aea4922e0053ba9535`;
+  it reports `linux/amd64`, `build-4115`, and revision
+  [`3c018bbae4e7502a985c66cacaf4abdbd7a28707`](https://github.com/Silo-Server/silo-server/tree/3c018bbae4e7502a985c66cacaf4abdbd7a28707).
 - Bundled state, transcode scratch and prepared downloads are separate bind
   mounts under `/data2/files/silo`: `config → /config`,
   `transcode → /tmp/silo-transcode`, and
@@ -205,8 +226,8 @@ The Linux/amd64 binary matches the SHA-256 in the
 and the upstream checksums file. The plugin manifest changes only the
 version; Silo verifies the signature bundle at installation.
 The deployment file sets `callback: stable`. At the pinned server revision,
-[provisioning applies that callback mode](https://github.com/Silo-Server/silo-server/blob/fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3/internal/plugins/provision_binding.go),
-and [the upstream callback test](https://github.com/Silo-Server/silo-server/blob/fafe3c07cbc5bfc9bddd801a335a4cc1007a86f3/internal/apiv2/oauth_handshakes_test.go)
+[provisioning applies that callback mode](https://github.com/Silo-Server/silo-server/blob/3c018bbae4e7502a985c66cacaf4abdbd7a28707/internal/plugins/provision_binding.go),
+and [the upstream callback test](https://github.com/Silo-Server/silo-server/blob/3c018bbae4e7502a985c66cacaf4abdbd7a28707/internal/apiv2/oauth_handshakes_test.go)
 confirms the fixed v2 path. Do not register a wildcard, the installation-ID
 callback, a loopback callback, or a mobile URI. Silo redeems the code as the
 confidential client; verify native/browser flows before relying on them.
@@ -217,6 +238,60 @@ membership gates new Authentik sign-ins; this configuration does not request
 offline refresh tokens. On offboarding, also revoke/disable the Silo account
 and its sessions rather than assuming Authentik group removal revokes
 already-issued Silo tokens.
+
+## Upgrading from build-3948 to v0.24.1
+
+The [v0.24.1 release](https://github.com/Silo-Server/silo-server/releases/tag/v0.24.1)
+was pinned to the Linux/amd64 child manifest
+`sha256:24d825c431cc217b9231040c45b1ab4598120dc8608c8cc00b05e22e2ef835ca`.
+The verified `0.24.1` index was
+`sha256:21c6d5087aa5df480e1512c8681f8b4951bfd150bb76f7c4743abdf9cb5c1f86`
+and the verified image configuration was
+`sha256:7c93085ec9d3c543d55c5185dfd8b7241a48bfcfc6a8bbbaa7a0c9bea112bfce`.
+The configuration reported `linux/amd64`, `0.24.1`, and revision
+[`878cd81c9c73fa17494292ac6c96f02f61e74619`](https://github.com/Silo-Server/silo-server/tree/878cd81c9c73fa17494292ac6c96f02f61e74619).
+
+The pin before v0.24.1 was **build-3948**, added on 2026-12-28:
+`sha256:7d764e0cfd58f7541495949ff4da070719f81f780274b0fc17095c6a5cfb6e40`
+(Linux/amd64). Its verified index was
+`sha256:02ca0dd7563686c459aff7d48ae3fd44a353cc4217781d0a3e75dbc058799fcd`
+and its image configuration was
+`sha256:a60e6d3c303b4a7cbddb0afaff6afc8db137e4306427569da394bc21af51fac4`.
+The matching
+[upstream CI and Docker image workflow](https://github.com/Silo-Server/silo-server/actions/runs/52226850293)
+passed for that build.
+
+The
+[source comparison](https://github.com/Silo-Server/silo-server/compare/3d87145415c1829d2ec5f761f5305a36c74d3898...878cd81c9c73fa17494292ac6c96f02f61e74619)
+from that pin includes PostgreSQL migrations beyond the release notes'
+comparison with v0.24.0. The omnibus image retains PostgreSQL 18,
+`/config/postgres/data`, bundled Redis, and FFmpeg `8.1.3-silo8`. The existing
+OIDC provisioning and the setup, provider-discovery, and plugin PNG routes
+used by readiness remain compatible in upstream source.
+
+Allow extra time on the first start for the pre-upgrade backup and the
+episode sort migrations, especially for large TV libraries:
+[`20261228094857`](https://github.com/Silo-Server/silo-server/blob/v0.24.1/migrations/sql/20261228094857_episode_direct_file_sort_keys.sql)
+locks the catalog tables for the backfill and stores sort-key overrides
+where directly linked files differ from all serving files;
+[`20261229182459`](https://github.com/Silo-Server/silo-server/blob/v0.24.1/internal/database/episode_file_sort_indexes_migration.go)
+then builds four indexes concurrently for ascending and descending bitrate
+and resolution sorts. Startup can defer these two migrations if the catalog
+is busy. Readiness can pass while they remain pending; check startup logs
+for both migration results and verify sorting on representative TV libraries.
+Another startup can retry deferred work. Test a known HE-AAC title after
+the next library scan re-probes affected files.
+
+Before any push that could reach Bandit's auto-upgrade, verify a restorable
+PostgreSQL backup, the `/config` backup, and the separately stored master
+key. Silo's automatic [before-upgrade backup](https://github.com/Silo-Server/silo-server/blob/v0.24.1/docs/architecture/backups.md#before-upgrades),
+when taken, contains a database dump without the restore set or blob files.
+Retain an independent pre-upgrade recovery point covering the associated
+application files and any configured blob storage. To roll back after
+migrations run, use the previous verified image and compatible pre-upgrade
+state together. Use the [maintenance hold](#public-enrollment-and-maintenance-hold)
+and [private verification procedure](#private-verification-release-and-recovery)
+to verify readiness, OIDC, playback and Intel QSV before reopening ingress.
 
 ## Upgrading from build-3801 to build-3880
 
@@ -421,10 +496,9 @@ checker also logs the change between ready and waiting; use
 
 ## Private verification, release and recovery
 
-1. Retain the current, verified Bandit and Services generations and record
-   the active Jellyfin state path and route. Back up Jellyfin separately and
-   verify Authentik recovery. Check both upgrade timers/services for a racing
-   activation. Keep Jellyfin available throughout.
+1. Retain the current, verified Bandit and Services generations and verify
+   Silo and Authentik recovery. Check both upgrade timers/services for a
+   racing activation.
 2. Verify Intel graphics first: `lspci -nnk -s 00:02.0`, then on Bandit
    `readlink -e /dev/dri/by-path/pci-0000:00:02.0-render`. Expect Intel
    (`0x8086`), driver `i915` or `xe`, and an Intel DRM render character
@@ -472,19 +546,20 @@ checker also logs the change between ready and waiting; use
    playback/signup, native client auth, WebSockets, an authenticated byte-range
    seek, and a real QSV transcode. From a host other than Services, a direct
    request to Bandit with `Host: silo.basn.se` must be denied while ingress is
-   open. If a check fails, set the maintenance hold and keep Jellyfin live.
+   open. If a check fails, set the maintenance hold and verify Silo privately
+   before reopening ingress.
 
 Rollback: set the maintenance hold first. Before an authorized rollback to a
 generation with the legacy Nginx gate, stop `silo-readiness.service` and ensure
 `/run/silo/public-ready` is absent: the legacy configuration checks only that
 file. If authorized, stop `podman-silo` or restore the affected host's prior
 known-good generation. For an Authentik rollback, also follow the admission
-policy procedure above. Verify Jellyfin's original HTTPS endpoint and playback.
-DNS is a separate operator action. Do not delete, overwrite or roll back
-either application's data just to revert configuration. Take and test independent
-backups of `/config`, PostgreSQL and the encryption key; cache/scratch and
-prepared downloads have different recovery requirements. Close the gate
-before restores and re-run private setup-state/authorization checks.
+policy procedure above. Verify the expected Silo gate behavior, then re-run
+private setup-state and authorization checks before reopening ingress. Do
+not delete, overwrite or roll back application data just to revert
+configuration. Take and test independent backups of `/config`, PostgreSQL and
+the encryption key; cache/scratch and prepared downloads have different
+recovery requirements. Close the gate before restores.
 
 ## Offline validation
 

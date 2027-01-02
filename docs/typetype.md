@@ -1,6 +1,8 @@
 # TypeType on Bandit
 
-Bandit runs TypeType Go 1.24.1 as of the [2026-12-21 upgrade](#2026-12-21-upgrade--typetype-go-1241).
+The repository pins Bandit to [TypeType Go 1.25.0](#repository-update--typetype-go-1250).
+The last recorded running version is 1.24.1, reverified during the
+[December 26 recovery](#2026-12-2226-bandit-incident--leftover-rollout-pins).
 The [2026-11-08 execution record](#execution-record--2026-11-08-utc) covers the
 original migration from Services, including the user-confirmed authenticated
 functionality at that time.
@@ -22,6 +24,31 @@ functionality at that time.
   not Services. Payload ciphertext is unchanged; no secret rotation is intended.
 - No TypeType refresh hook or new Bandit refresh service/timer is included.
   Services' existing network-optimizer refresh implementation is unchanged.
+
+## Repository update — TypeType Go 1.25.0
+
+The [1.25.0 release](https://github.com/TypeType-Video/TypeType/releases/tag/v1.25.0)
+updates the web, Go server, token, and downloader images together. All four
+GHCR indexes, Linux/amd64 manifests and image configs were hash-verified.
+Upstream still uses PostgreSQL 17.12 and Garage 2.6.0; Bandit keeps those pins
+and Dragonfly 2.2.1. The release keeps the Go health command and the existing
+component ports.
+
+The Go server applies
+[PostgreSQL changes](https://github.com/TypeType-Video/TypeType-Server-Go/blob/v1.25.0/internal/db/migrations.sql)
+at startup. They include Shorts and session data, index changes, and removal
+of `recommendation_events` if present. The downloader tag adds no schema
+migration. Keep any configured `JWT_SECRET`; if absent, 1.25.0 stores its
+generated signing key in PostgreSQL. Rehearse the upgrade and rollback using
+the [backup procedure below](#future-upgrades-and-rollback); switching back to
+the 1.24.1 images alone will not undo these changes.
+
+Upstream says the first start renews existing stream links once. Test Shorts,
+subtitles, and playback through the existing authenticated ingress as well as
+the download lifecycle. If using Play on TV, update the server before the
+clients and test with TypeType TV 1.1.0 or TypeType for Apple TV 1.1.1 or later.
+Bandit's mounted Nginx template continues to control the web routes and cache
+headers; it does not pick up upstream's new `/assets/` cache rule automatically.
 
 ## 2026-12-21 upgrade — TypeType Go 1.24.1
 

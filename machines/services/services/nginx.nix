@@ -155,13 +155,13 @@ in
           proxyPass = "https://localhost:9443";
           proxyWebsockets = true;
         };
+        # Authentik sets CORS headers; a second origin header breaks browser OIDC login.
         extraConfig = ''
           proxy_buffer_size 16k;
           proxy_buffers 4 32k;
           proxy_busy_buffers_size 64k;
           fastcgi_buffers 16 16k;
           fastcgi_buffer_size 32k;
-          add_header Access-Control-Allow-Origin "*";
         '';
       };
       "rt.basn.se" = authentikConfig // {
@@ -368,34 +368,6 @@ in
           proxyPass = "http://127.0.0.1:8042";
           recommendedProxySettings = true;
           proxyWebsockets = true;
-        };
-      };
-      "jellyfin.basn.se" = {
-        enableACME = true;
-        forceSSL = true;
-        locations."/" = {
-          proxyPass = "http://192.168.180.10:8096";
-          recommendedProxySettings = false;
-          extraConfig =
-            "proxy_set_header Host $host;"
-            + "proxy_set_header X-Real-IP $remote_addr;"
-            + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
-            + "proxy_set_header X-Forwarded-Protocol $scheme;"
-            + "proxy_set_header X-Forwarded-Host $http_host;"
-            + "proxy_buffering off;";
-        };
-        locations."/socket" = {
-          proxyPass = "http://192.168.180.10:8096";
-          recommendedProxySettings = false;
-          extraConfig =
-            "proxy_http_version 1.1;"
-            + "proxy_set_header Upgrade $http_upgrade;"
-            + "proxy_set_header Connection 'upgrade';"
-            + "proxy_set_header Host $host;"
-            + "proxy_set_header X-Real-IP $remote_addr;"
-            + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
-            + "proxy_set_header X-Forwarded-Protocol $scheme;"
-            + "proxy_set_header X-Forwarded-Host $http_host;";
         };
       };
       "silo.basn.se" = {

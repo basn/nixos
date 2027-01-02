@@ -1,10 +1,45 @@
 # Muxarr
 
-Muxarr 0.9.23 is configured on `bandit` as a rootful Podman container. The image
-in [`machines/bandit/services/muxarr.nix`](../machines/bandit/services/muxarr.nix) is
-`ghcr.io/kirovair/muxarr:0.9.23@sha256:1700ddd1a16f57b3d9129a2879f8620db14ada101d3f56fc53dc8633f8663326`.
-The digest reported by GHCR matches the SHA-256 of the tagged OCI index, which
-includes `linux/amd64` and `linux/arm64`.
+The repository pins Bandit's rootful Podman container to Muxarr 0.9.25 in
+[`machines/bandit/services/muxarr.nix`](../machines/bandit/services/muxarr.nix):
+`ghcr.io/kirovair/muxarr:0.9.25@sha256:db810e1cbcd6a00783025ac091db05bed6042af7f6a72dd536677eaccfdddcaf`.
+The GHCR OCI index (which includes Linux/amd64 and Linux/arm64), Linux/amd64
+manifest, and image configuration were hash-verified. The image configuration
+reports `v0.9.25` and matches
+[release revision `deb7bbf`](https://github.com/KirovAir/muxarr/commit/deb7bbf7d7d8123b3c29fb4cd64f4ebd2937c6c9).
+
+## Upgrading from 0.9.23 to 0.9.24
+
+The earlier 0.9.24 pin used
+`ghcr.io/kirovair/muxarr:0.9.24@sha256:17d5986bd5ae324b2d4be52acc51fd1368b916ca39dada2d43f7bc41323b20f2`.
+Its OCI index, Linux/amd64 manifest, and configuration were hash-verified;
+the configuration matched
+[release revision `465bb0a`](https://github.com/KirovAir/muxarr/commit/465bb0aaea21d7d1ef2bb0c6984b95cde655b949).
+
+The [source comparison](https://github.com/KirovAir/muxarr/compare/v0.9.23...v0.9.24)
+adds no SQLite migrations and retains port 8183, `/config`, and the
+`PUID`/`PGID`/`UMASK` entrypoint interface. The
+[release notes](https://github.com/KirovAir/muxarr/releases/tag/v0.9.24)
+describe corrected Sonarr title and original-language lookup for multi-episode
+files, audio defaults when a track carries the forced flag, a new **Only forced
+subtitles** default-track choice, and a fix for repeated work on MP4 files
+whose only subtitle is SDH with **Spec compliant** selected.
+
+Before activation, finish active jobs, stop Muxarr before copying
+`/var/lib/muxarr`, and verify that the SQLite state and settings can be
+restored. Back up the media and sidecars used for test jobs. Preview the
+affected profile rules and test remuxes on backed-up samples from both storage
+backends before resuming automation. If rolling back, restore the pre-upgrade
+settings if a profile used the new subtitle mode; switching the container
+image cannot undo media or sidecar changes.
+
+## Earlier pin — 0.9.23
+
+The 0.9.23 repository pin was added on 2026-12-12. For deployments coming
+from 0.9.20, the intervening releases also include
+[`AddTrackAudioFeature`](https://github.com/KirovAir/muxarr/blob/v0.9.22/Muxarr.Data/Migrations/20261204062241_AddTrackAudioFeature.cs),
+which first shipped in 0.9.22 and adds the `AudioFeature` column to
+`TrackSnapshot`. Keep a compatible pre-upgrade backup for a rollback.
 
 ## Upgrading from 0.9.14 to 0.9.20
 

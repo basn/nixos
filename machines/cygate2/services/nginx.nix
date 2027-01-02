@@ -52,6 +52,28 @@
           proxyPass = "http://127.0.0.1:9090";
         };
       };
+      "fluxer.basn.se" = lib.mkIf config.services.cygate2Fluxer.enable {
+        enableACME = true;
+        forceSSL = true;
+        locations."/" = {
+          proxyPass = "http://127.0.0.1:18080";
+          proxyWebsockets = true;
+          recommendedProxySettings = false;
+          extraConfig = ''
+            client_max_body_size 512m;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Port $server_port;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+            proxy_request_buffering off;
+            proxy_buffering off;
+          '';
+        };
+      };
     };
   };
 }

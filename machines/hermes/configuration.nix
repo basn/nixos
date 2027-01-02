@@ -12,8 +12,8 @@ let
   officialPlugins = pkgs.fetchFromGitHub {
     owner = "NousResearch";
     repo = "hermes-official-plugins";
-    rev = "f8af18119e300bcc4bc6afaa49058ece21fc52d2";
-    hash = "sha256-V6LdAeAgj6EB5lCLenZ4pzUrlJnXBUJDvNTmzm4h33w=";
+    rev = "33c891aec59b045d53af2ac72910421b17b1d489";
+    hash = "sha256-I82SNVYR/msTc6Tu2ZObYpV7H2UMcz6TDPiD0Vz0XdU=";
   };
   homeAssistantPlugin = pkgs.runCommand "homeassistant" { } ''
     cp -r ${officialPlugins}/homeassistant "$out"
@@ -570,7 +570,7 @@ in
           };
         };
         firecrawl-api = {
-          image = "ghcr.io/firecrawl/firecrawl:2.11.986@sha256:3e115a03fe27d39fd0de35c0f2b517f8d3a88f4e95ee9bb8c3e82f6febe10935";
+          image = "ghcr.io/firecrawl/firecrawl:2.11.995@sha256:8079ed3dcf5bbb4742f63d1e416a53b3a12a5ea596004f050f26f6fb13a8eba9";
           dependsOn = [
             "firecrawl-redis"
             "firecrawl-rabbitmq"

@@ -16,7 +16,6 @@
     ./services/bittorrent.nix
     ./services/unpackerr.nix
     ./rclone/rclone.nix
-    ./services/jellyfin.nix
     ./services/silo.nix
     ./sops.nix
     ./services/immich.nix
@@ -217,7 +216,7 @@
     ];
   };
   virtualisation.oci-containers.containers.esphome = {
-    image = "ghcr.io/esphome/esphome:2026.12.2@sha256:fdb7390acb8882e11648b96b1fb40c0dff3955ae49ff3c589e111bec717ca122";
+    image = "ghcr.io/esphome/esphome:2026.12.3@sha256:ea612bdd139049795a2198cf11535867a393342de2e4c131d3d776be808cfa22";
     autoStart = true;
     ports = [
       "127.0.0.1:6052:6052"

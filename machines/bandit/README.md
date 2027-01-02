@@ -3,8 +3,9 @@
 Flake output: `bandit`.
 
 Bandit is the storage, media, and automation host. It uses ZFS and runs Plex,
-Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN confinement, Unpackerr,
-Immich, PinePods, Attic, rclone, and Nginx. Native Silo runs alongside Jellyfin;
+native Silo, Sonarr, Radarr, Prowlarr, Muxarr, qBittorrent behind VPN
+confinement, Unpackerr, Immich, PinePods, Attic, rclone, and Nginx.
+The repository pins [Silo build-4115](../../docs/silo.md#what-this-revision-declares);
 see the [rollout record and recovery runbook](../../docs/silo.md).
 Silo declares individual read-only binds for `movies`,
 `movies4k`, `tvshows`, `swemovies`, and `anime` from both local ZFS and Telia,
@@ -13,16 +14,20 @@ and ties Silo's lifecycle to the existing `rclone.service`. After one-time
 Silo resumes public service automatically once it passes local readiness
 checks. Set a persistent hold before private media, auth, or restore work.
 
+The repository no longer configures Jellyfin on Bandit. Its state under
+`/data2/files/jellyfin` is retained; see the
+[retirement verification and rollback notes](../../docs/silo.md#jellyfin-retirement).
+
 ## Configured services
 
-- Media and automation: Plex, Jellyfin, Silo, Sonarr, Radarr, Prowlarr, Muxarr,
+- Media and automation: Plex, Silo, Sonarr, Radarr, Prowlarr, Muxarr,
   Unpackerr, and qBittorrent in a WireGuard-constrained network namespace.
   Unpackerr uses the upstream NixOS module with a host-specific systemd
   sandbox and SOPS environment file configured in
   [`services/unpackerr.nix`](services/unpackerr.nix).
 - Storage and applications: Attic, Immich, PinePods, rclone, ZFS scrubs, and
-  Nginx. TypeType Go 1.24.1 was verified on Bandit generation 98 on 2026-12-21;
-  see the [upgrade record and recovery guidance](../../docs/typetype.md).
+  Nginx. The repository pins TypeType Go 1.25.0; see the
+  [upgrade record and recovery guidance](../../docs/typetype.md).
 - Automation: ESPHome Device Builder and the host chassis-fan service.
 - Local inference: CUDA-backed `llama-server` serves Gemma 4 12B IT Q8_0
   (`unsloth/gemma-4-12b-it-GGUF`, `gemma-4-12b-it-Q8_0.gguf`)
@@ -36,11 +41,11 @@ override when Bandit's nixpkgs supplies this Plex release or newer.
 
 ## ESPHome Device Builder
 
-`podman-esphome.service` starts the official, digest-pinned
-[ESPHome 2026.12.2 image](https://github.com/esphome/esphome/releases/tag/2026.12.2)
-at boot. The GHCR index, Linux/amd64 child manifest, and image configuration
-were hash-verified on 2026-12-22. This patch still bundles Device Builder
-1.30.2; its release notes list firmware fixes and no dashboard migration.
+The repository pins `podman-esphome.service` to the official
+[ESPHome 2026.12.3 image](https://github.com/esphome/esphome/releases/tag/2026.12.3),
+replacing the 2026.12.2 pin. The GHCR index, Linux/amd64 child manifest, and
+image configuration were hash-verified. Device Builder remains at 1.30.2;
+the release notes cover firmware and build changes and list no dashboard migration.
 The [2026.12.1 camera-stream change](https://github.com/esphome/esphome/releases/tag/2026.12.1)
 still applies when building firmware for affected devices.
 
@@ -109,8 +114,8 @@ in `sops.nix`. Keep storage and service changes local to this directory.
 
 PinePods deployment, authentication, storage, and recovery requirements are
 documented in [`../../docs/pinepods.md`](../../docs/pinepods.md).
-Muxarr deployment, mount safeguards, authentication, and cautious initial setup
-are documented in [`../../docs/muxarr.md`](../../docs/muxarr.md).
+The [Muxarr runbook](../../docs/muxarr.md) records the current 0.9.25 pin,
+deployment, mount safeguards, authentication, and initial setup.
 The [Sonarr and Radarr authentication trials](../../docs/sonarr-radarr.md#bandit-external-authentication-trials)
 document trusted direct UI access, existing native API endpoints, and rollback.
 
@@ -123,7 +128,7 @@ headroom. Use the live API for all inference. A second model process (including
 `llama-bench` or `llama-cli` with the GGUF) would consume that headroom.
 
 Use the same quiet window for both passes: no other inference clients, Plex or
-Jellyfin transcodes, Immich GPU jobs, or overlapping auto-upgrade. Wait until
+Silo transcodes, Immich GPU jobs, or overlapping auto-upgrade. Wait until
 the server is ready and the chassis temperatures settle to similar starting
 conditions. Keep the booted kernel, llama.cpp build and CUDA toolkit, GGUF bytes,
 GPU UUID, workload, server launch options (including context, parallelism and

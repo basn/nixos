@@ -166,10 +166,13 @@ not include chat content.
 - Prometheus node and systemd exporters, OpenSSH, ZFS auto-scrub, and Sanoid.
 - `agent-browser.nix` packages the native Linux x86_64 GNU browser CLI
   (`@agent-browser/cli-linux-x64-gnu` 0.45.1).
-- Home Assistant plugin 2.0.6 is pinned from the
-  [NousResearch/hermes-official-plugins monorepo](https://github.com/NousResearch/hermes-official-plugins/tree/f8af18119e300bcc4bc6afaa49058ece21fc52d2/homeassistant)
+- Home Assistant plugin 2.1.0 is pinned from the
+  [NousResearch/hermes-official-plugins monorepo](https://github.com/NousResearch/hermes-official-plugins/tree/33c891aec59b045d53af2ac72910421b17b1d489/homeassistant)
   and enabled declaratively; runtime dependency installation remains disabled.
-  This update tightens service-target validation when entity filters are set.
+  This version fixes single service-target validation with entity filters and
+  honors `watch_all` alongside per-entity routing. Unavailability alerts stay
+  enabled by default; `report_unavailable: false` suppresses them while
+  retaining real state changes across outages.
   Cron notifications prefer `notify.<target>`, with a grouped `notify.notify`
   fallback when Home Assistant reports no such service.
 - The Hermes package is temporarily patched so the left-core migration checks
@@ -211,9 +214,14 @@ The gateway serves these read-only assets directly from the package.
 Use `nodes.hermes-agent.locked.rev` in [`flake.lock`](../../flake.lock) to
 identify the source revision. [`package.nix`](package.nix) stamps the stable
 release and the number of commits since that tag, following upstream's
-`scripts/releases/distance.py`. Recheck both on named-input updates and remove
-the overrides when the upstream Nix package supplies correct release and
-canary metadata.
+`scripts/releases/distance.py` (`1.1.2+6745.gc69d2d4` at this pin).
+Recheck both on named-input updates and remove the overrides when the upstream
+Nix package supplies correct release and canary metadata.
+
+The pinned [scheduler fix](https://github.com/NousResearch/hermes-agent/commit/c69d2d4c62c134dd029eb6c4c4a31f5f9dc744fb)
+blocks already-claimed scheduled runs when a Marketplace recall pauses their
+routine. It also clears the outstanding claim when a Marketplace update pauses
+a routine. Manual runs still work.
 
 The VM package temporarily limits Hermes's patchelf backport to 0.19.0–0.19.2.
 The locked `nixpkgs-unstable` now supplies patchelf 0.19.3, which already
@@ -266,14 +274,17 @@ an offline check: `python3 -B tests/opencode-models.py`.
 
 ## Firecrawl image snapshot
 
-The GHCR snapshot checked on 2026-12-22 pins the Firecrawl API at `2.11.986`
-(build `40941b74d19f30fd52c11d6f6f0cb6937e20ee0d`, index digest
-`sha256:3e115a03fe27d39fd0de35c0f2b517f8d3a88f4e95ee9bb8c3e82f6febe10935`), Playwright at
-`sha-2728749372ee`, and NuQ PostgreSQL at `sha-0a1171bba964`. All three
-pinned digests cover `linux/amd64` and `linux/arm64`.
-The API image version is published
-[from `main`](https://github.com/firecrawl/firecrawl/blob/40941b74d19f30fd52c11d6f6f0cb6937e20ee0d/.github/workflows/deploy-image.yml)
-independently of the [v2.11.0 GitHub release](https://github.com/firecrawl/firecrawl/releases/tag/v2.11.0).
+The GHCR snapshot checked on 2026-12-30 pins the Firecrawl API at `2.11.995`
+(build `fb17b5f2203761c76769d57e5216b890d60b775a`, index digest
+`sha256:8079ed3dcf5bbb4742f63d1e416a53b3a12a5ea596004f050f26f6fb13a8eba9`).
+The `2.11.995` and `2.11.995-production` tags resolve to this same index;
+its `linux/amd64` and `linux/arm64` manifests match the build's
+`sha-fb17b5f22037-linux-*` tags. The
+[image workflow](https://github.com/firecrawl/firecrawl/blob/fb17b5f2203761c76769d57e5216b890d60b775a/.github/workflows/deploy-image.yml)
+publishes from `main` independently of the
+[v2.11.0 GitHub release](https://github.com/firecrawl/firecrawl/releases/tag/v2.11.0).
+Playwright stays at `sha-2728749372ee` and NuQ PostgreSQL at `sha-0a1171bba964`;
+both pins cover `linux/amd64` and `linux/arm64`.
 
 Redis is pinned to
 `docker.io/library/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2`.
@@ -283,9 +294,12 @@ node name so it opens the existing Mnesia data. The five `podman-firecrawl-*`
 units keep the existing `/var/lib/firecrawl` bind mounts, host networking,
 resource limits, secrets, and API dependencies. The Hermes client still uses
 `http://127.0.0.1:3002`.
-The [API harness](https://github.com/firecrawl/firecrawl/blob/40941b74d19f30fd52c11d6f6f0cb6937e20ee0d/apps/api/src/harness.ts)
+The [API harness](https://github.com/firecrawl/firecrawl/blob/fb17b5f2203761c76769d57e5216b890d60b775a/apps/api/src/harness.ts)
 starts a dedicated extract worker only if its role is installed. Hermes's
-`web_extract` calls Firecrawl's scrape endpoint, not its extract endpoint.
+`web_extract` calls Firecrawl's scrape endpoint. The API entrypoint and harness
+command are unchanged, and the source comparison shows no changes to the harness
+or database migrations. Check both a scrape through Hermes and a queued crawl
+after an approved activation.
 
 A NixOS build does not pull or start these images or test existing data. See
 [boot cutover and rollback](#podman-boot-cutover-and-rollback).
@@ -494,9 +508,15 @@ separately in the desktop profile through the normal secret-management process.
 State lives under `/var/lib/hermes/.hermes/profiles/desktop`; only its `workspace`
 subdirectory is mounted at `/workspace`. The desktop sandbox uses the Docker
 Hub `nousresearch/hermes-sandbox:desktop` variant at index digest
-`sha256:2f0a8d217e564b3a121ad381d35cd6cdfbea2556efae4be813b04dd9fa54b4eb`
+`sha256:c012ddb5e6aa3d1489730094d9cc3b7258babd12d7060dfefeaac9e66b6c40ed`
 (`linux/amd64` and `linux/arm64`), a distinct `desktop-v1` shared-container
 key, persistent storage, the existing resource limits, and DNS `10.1.1.8`.
+Both platform images are labeled with revision `296e96501d16a34f83ec73ba05ac52e7a1c703dc`
+from the [sandbox publishing workflow](https://github.com/NousResearch/hermes-agent/blob/296e96501d16a34f83ec73ba05ac52e7a1c703dc/.github/workflows/sandbox-image.yml).
+The [Dockerfile](https://github.com/NousResearch/hermes-agent/blob/296e96501d16a34f83ec73ba05ac52e7a1c703dc/docker/sandbox-desktop.Dockerfile)
+is unchanged from the previous image revision and supplies the desktop stack
+and headed Chromium. Upstream rebuilds the image to pick up base-image and apt
+updates; the image carries no Hermes runtime.
 Automatic host-cwd mounting is disabled. It has no audit SSH key, output or cron
 mount, forwarded environment names, or declared credential files. Browser Chrome
 is headed, with no host executable configured. `computer_use` and
@@ -538,9 +558,14 @@ A build cannot verify image pull/start, screen stream,
 headed browser, profile selection, provider login, or absence of runtime secret
 leakage. After a separately approved deployment, verify both profiles, confirm
 the desktop container's mounts/environment and screen placement without printing
-secret values, and check the audit workflow is unchanged. Existing persistent
-containers do not automatically adopt changed image or mount settings; changing
-their identity or recreating them requires separate operational approval.
+secret values, and check the audit workflow is unchanged. An existing container
+cannot adopt a new image in place. On reattach, the locked Hermes backend can
+replace a container whose inspected image differs from the explicit pin once
+the new image is available locally. Before launching the updated desktop profile,
+quiesce its tasks and save anything needed from the container's writable layer
+or anonymous volumes; the profile workspace and persistent sandbox home are
+host binds and survive replacement. If the image pull fails, Hermes keeps the
+old container. Verify the running digest as well as the desktop tools.
 
 ## Model routing
 
@@ -903,8 +928,9 @@ proposed generation with live application unit paths. Abort if activation would
 restart unrelated application containers.
 
 For the runtime migration, use the [one-reboot cutover](#podman-boot-cutover-and-rollback).
-Changing image or DNS settings alone does not retrofit an already-running
-container; retain the stopped old sandbox until verification succeeds.
+Changing image or DNS settings does not retrofit an already-running container.
+For an image-pin update in Podman, see the replacement behavior documented under
+[Desktop profile](#desktop-profile).
 
 After activation, run `basn-audit` and the approval probe through Hermes, confirm
 the active generations, and check failed units. Do not use host-side commands

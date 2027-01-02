@@ -8,10 +8,17 @@
   imports = [
     ../../modules/dayzweb-split.nix
     ./hardware-configuration.nix
+    ./services/fluxer.nix
     ./services/kuma.nix
     ./services/nginx.nix
     ./services/syncoid.nix
   ];
+
+  services.cygate2Fluxer = {
+    enable = false;
+    media.enable = false;
+    oidc.enable = false;
+  };
 
   users.users.dayzweb = {
     isSystemUser = true;

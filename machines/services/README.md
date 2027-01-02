@@ -42,17 +42,44 @@ The Muxarr public ingress and manual Authentik prerequisites are documented in
 [`../../docs/muxarr.md`](../../docs/muxarr.md).
 Sonarr and Radarr's strict ingress and existing per-app Authentik groups are
 documented in [the ingress runbook](../../docs/sonarr-radarr.md).
-Services keeps the Jellyfin vhost alongside gated native Silo ingress and an
-Authentik OIDC application limited to direct `friends` members. See the
+Services proxies gated native Silo ingress at `silo.basn.se`, with an Authentik
+OIDC application limited to direct `friends` members. See the
 [Silo rollout, public gate and recovery checks](../../docs/silo.md).
+The repository no longer configures a vhost for `jellyfin.basn.se`; see the
+[retirement verification and rollback notes](../../docs/silo.md#jellyfin-retirement).
 TypeType's public TLS and Authentik ingress remains here and relays to Bandit.
 During the [2026-12-21 TypeType upgrade](../../docs/typetype.md#2026-12-21-upgrade--typetype-go-1241),
 the Services relay returned HTTP 200 and public HTTPS returned an Authentik
 HTTP 302 redirect. Authenticated functionality was not tested for that upgrade.
 
-## Network Optimizer 2.12.8 upgrade
+## Network Optimizer 2.12.13 upgrade
 
-Network Optimizer and its companion speed-test image are pinned to
+The repository pins Network Optimizer and its companion speed-test image to
+[2.12.13](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.13).
+Both GHCR indexes, Linux/amd64 manifests and image configs were checked by
+SHA-256 and match the
+[release revision](https://github.com/Ozark-Connect/NetworkOptimizer/tree/41f0a72d2076980d7e94b76cad8e713838233db4).
+The application binds to loopback port 8042 behind Authentik at
+`network.basn.se`; speed-test publishes only `127.0.0.1:3005`.
+
+Upstream supports an in-place container upgrade. From the previous repository
+pin, 2.12.11, startup applies the
+[2.12.12 AP tilt and height migration](https://github.com/Ozark-Connect/NetworkOptimizer/blob/v2.12.13/src/NetworkOptimizer.Storage/Migrations/20261228040000_AddApTiltAndPlannedApHeight.cs).
+Before deployment, verify a usable pre-upgrade backup of
+`/docker/networkoptimizer`, the credential key, and any external monitoring
+datastore in use. Roll back both images together with compatible persisted
+state if needed; reverting image pins cannot undo changes made to UniFi.
+
+2.12.13 can toggle SNMP off and back on for a device that stops reporting
+traffic, using a UniFi account with permission to change device settings.
+Upstream notes that idle interfaces can trigger an unnecessary restart.
+Review the SNMP alerts as well as LAN Health and speed tests after deployment.
+The optional On-Site/On-Gateway Agent is a separate upgrade; upstream's Agent
+is unchanged from 2.12.10 through 2.12.13.
+
+### Network Optimizer 2.12.8 upgrade
+
+The earlier repository update pinned both images to
 [2.12.8](https://github.com/Ozark-Connect/NetworkOptimizer/releases/tag/v2.12.8).
 Both GHCR indexes, Linux/amd64 manifests and image configs were checked by
 SHA-256 and match the

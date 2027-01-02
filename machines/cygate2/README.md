@@ -9,6 +9,8 @@ receiver account for backup replication.
 ## Configured services
 
 - Uptime Kuma and its Nginx reverse proxy.
+- [Fluxer](../../docs/fluxer.md) at `fluxer.basn.se` is staged with web,
+  voice/video, and Authentik sign-in disabled pending rollout.
 - OpenSSH, ZFS auto-scrub, VMware guest support, and the `zfs-permissions`
   one-shot service for the replication receiver.
 

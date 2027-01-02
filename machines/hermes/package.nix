@@ -53,5 +53,5 @@ base.override {
   # Upstream defaults to 0.0.0. Stamp the stable release and commit count
   # from v1.1.2 to the locked Hermes revision; recheck on input updates.
   version = "1.1.2";
-  distance = 3055;
+  distance = 6745;
 }

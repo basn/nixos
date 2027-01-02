@@ -46,7 +46,7 @@
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
     mcp-nixos = {
-      url = "github:utensils/mcp-nixos/v3.2.0";
+      url = "github:utensils/mcp-nixos/v3.2.2";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
   };

@@ -40,7 +40,7 @@ let
             cwd = "/workspace";
             timeout = 180;
             # Docker Hub's desktop variant; digest-only matches Podman's inspect output.
-            docker_image = "docker.io/nousresearch/hermes-sandbox@sha256:2f0a8d217e564b3a121ad381d35cd6cdfbea2556efae4be813b04dd9fa54b4eb";
+            docker_image = "docker.io/nousresearch/hermes-sandbox@sha256:c012ddb5e6aa3d1489730094d9cc3b7258babd12d7060dfefeaac9e66b6c40ed";
             docker_shared_container_key = "desktop-v1";
             docker_mount_cwd_to_workspace = false;
             docker_volumes = [ "${profile}/workspace:/workspace" ];
